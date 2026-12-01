@@ -1,0 +1,499 @@
+use crate::db::{Database, DEFAULT_PLAYLIST_ID, LOVE_PLAYLIST_ID};
+use crate::downloader::DownloadManager;
+use crate::error::{LxError, LxResult};
+use crate::http::HttpClient;
+use crate::local::scan_local_directory;
+use crate::models::{
+    AppSettings, DislikeRule, DownloadTask, LeaderboardBoard, LeaderboardDetail, LyricBundle,
+    MusicSource, MusicTrack, Playlist, Quality, ResolvedAudioUrl, SearchResult, SongListDetail,
+    SongListPage, SongListTag, UserApiInfo,
+};
+use crate::sources;
+use crate::sync;
+use crate::user_api::{parse_script_header, UserApiRuntime};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// Top-level facade orchestrating all LX Music Me core features.
+pub struct LxMusicEngine {
+    pub db: Arc<Database>,
+    pub http: Arc<HttpClient>,
+    pub user_api: Arc<UserApiRuntime>,
+    pub downloader: Arc<DownloadManager>,
+    pub data_dir: PathBuf,
+}
+
+impl LxMusicEngine {
+    pub fn new(data_dir: impl AsRef<Path>) -> LxResult<Self> {
+        let data_dir = data_dir.as_ref().to_path_buf();
+        std::fs::create_dir_all(&data_dir)?;
+        let db_path = data_dir.join("lx_music_me.sqlite3");
+        let db = Arc::new(Database::open(&db_path)?);
+        let settings = db.load_settings()?;
+        let http = Arc::new(HttpClient::new(settings.proxy_url.as_deref())?);
+        let user_api = Arc::new(UserApiRuntime::new(http.clone()));
+        let downloader = Arc::new(DownloadManager::new(
+            db.clone(),
+            http.clone(),
+            settings.max_concurrent_downloads as usize,
+        ));
+
+        Ok(Self {
+            db,
+            http,
+            user_api,
+            downloader,
+            data_dir,
+        })
+    }
+
+    /// Initialize active custom source script if one was previously enabled.
+    pub async fn init_active_user_api(&self) -> LxResult<Option<UserApiInfo>> {
+        let apis = self.db.list_user_apis()?;
+        if let Some(active) = apis.into_iter().find(|a| a.enabled) {
+            return self.activate_user_api(&active.id).await.map(Some);
+        }
+        Ok(None)
+    }
+
+    // ==================== Search ====================
+
+    pub async fn search(
+        &self,
+        source: &str,
+        keyword: &str,
+        page: u32,
+        limit: u32,
+    ) -> LxResult<SearchResult> {
+        let _ = self.db.add_search_history(keyword);
+        let mut res = if source == "all" {
+            sources::search_all(&self.http, keyword, page, limit).await?
+        } else {
+            let src = MusicSource::from_str_opt(source)
+                .ok_or_else(|| LxError::InvalidInput(format!("Unknown source: {source}")))?;
+            sources::search_single(&self.http, src, keyword, page, limit).await?
+        };
+        // Filter out disliked tracks
+        res.tracks
+            .retain(|t| !self.db.is_disliked(t).unwrap_or(false));
+        Ok(res)
+    }
+
+    pub async fn hot_search(&self, source: MusicSource) -> LxResult<Vec<String>> {
+        sources::hot_search(&self.http, source).await
+    }
+
+    pub async fn search_tips(&self, source: MusicSource, keyword: &str) -> LxResult<Vec<String>> {
+        sources::search_tips(&self.http, source, keyword).await
+    }
+
+    pub fn search_history(&self, limit: u32) -> LxResult<Vec<String>> {
+        self.db.list_search_history(limit)
+    }
+
+    pub fn clear_search_history(&self) -> LxResult<()> {
+        self.db.clear_search_history()
+    }
+
+    // ==================== Leaderboards & Song Lists ====================
+
+    pub fn leaderboard_boards(&self, source: MusicSource) -> Vec<LeaderboardBoard> {
+        sources::leaderboard_boards(source)
+    }
+
+    pub async fn leaderboard_detail(
+        &self,
+        source: MusicSource,
+        bang_id: &str,
+        page: u32,
+        limit: u32,
+    ) -> LxResult<LeaderboardDetail> {
+        sources::leaderboard_detail(&self.http, source, bang_id, page, limit).await
+    }
+
+    pub fn song_list_tags(&self, source: MusicSource) -> Vec<SongListTag> {
+        sources::song_list_tags(source)
+    }
+
+    pub async fn song_list_page(
+        &self,
+        source: MusicSource,
+        tag_id: &str,
+        sort: &str,
+        page: u32,
+        limit: u32,
+    ) -> LxResult<SongListPage> {
+        sources::song_list_page(&self.http, source, tag_id, sort, page, limit).await
+    }
+
+    pub async fn song_list_detail(
+        &self,
+        source: MusicSource,
+        list_id: &str,
+        page: u32,
+        limit: u32,
+    ) -> LxResult<SongListDetail> {
+        sources::song_list_detail(&self.http, source, list_id, page, limit).await
+    }
+
+    // ==================== Audio URL Resolution & Auto Source Switch ====================
+
+    /// Resolve a playable URL (or local file:// path) with quality fallback and automatic cross-source fallback.
+    pub async fn resolve_audio_url(
+        &self,
+        track: &MusicTrack,
+        preferred_quality: Option<Quality>,
+    ) -> LxResult<ResolvedAudioUrl> {
+        // Local file shortcut
+        if track.source == MusicSource::Local {
+            if let Some(ref fp) = track.meta.file_path {
+                return Ok(ResolvedAudioUrl {
+                    url: format!("file://{fp}"),
+                    quality: Quality::Flac,
+                    source: MusicSource::Local,
+                    matched_track: None,
+                    from_cache: true,
+                });
+            }
+            return Err(LxError::NotFound("Local file path missing".into()));
+        }
+
+        let settings = self.db.load_settings()?;
+        let pref = preferred_quality.unwrap_or(settings.preferred_quality);
+        let cache_key = format!("{}_{}", track.id, pref.as_str());
+
+        if let Some((url, quality, source, matched_track)) = self.db.get_cached_url(&cache_key)? {
+            return Ok(ResolvedAudioUrl {
+                url,
+                quality,
+                source,
+                matched_track,
+                from_cache: true,
+            });
+        }
+
+        // 1. Try primary track through active custom source script with quality fallback
+        if let Ok((url, used_q)) = self.try_user_api_for_track(track, &pref).await {
+            let _ = self
+                .db
+                .save_cached_url(&cache_key, &url, &used_q, track.source, None, 1800);
+            return Ok(ResolvedAudioUrl {
+                url,
+                quality: used_q,
+                source: track.source,
+                matched_track: None,
+                from_cache: false,
+            });
+        }
+
+        // 2. Auto-switch to other platforms if enabled
+        if settings.auto_switch_source {
+            let candidates = sources::find_other_sources(&self.http, track).await;
+            for cand in candidates {
+                if let Ok((url, used_q)) = self.try_user_api_for_track(&cand, &pref).await {
+                    let _ = self.db.save_cached_url(
+                        &cache_key,
+                        &url,
+                        &used_q,
+                        cand.source,
+                        Some(&cand),
+                        1800,
+                    );
+                    return Ok(ResolvedAudioUrl {
+                        url,
+                        quality: used_q,
+                        source: cand.source,
+                        matched_track: Some(cand),
+                        from_cache: false,
+                    });
+                }
+            }
+        }
+
+        Err(LxError::UserApi(
+            "无法获取播放链接：请先在「设置 -> 自定义音源」中导入并启用有效的 LX Music 自定义音源脚本".into(),
+        ))
+    }
+
+    async fn try_user_api_for_track(
+        &self,
+        track: &MusicTrack,
+        pref: &Quality,
+    ) -> LxResult<(String, Quality)> {
+        let mut last_err = LxError::UserApi("No quality matched".into());
+        for q in pref.fallback_chain() {
+            match self.user_api.request_music_url(track, &q).await {
+                Ok(url) => return Ok((url, q)),
+                Err(e) => last_err = e,
+            }
+        }
+        Err(last_err)
+    }
+
+    // ==================== Lyrics & Cover ====================
+
+    pub async fn get_lyric(&self, track: &MusicTrack) -> LxResult<LyricBundle> {
+        if let Some(cached) = self.db.get_cached_lyric(&track.id)? {
+            return Ok(cached);
+        }
+        let bundle = sources::get_lyric(&self.http, track).await?;
+        let _ = self.db.save_cached_lyric(&track.id, &bundle);
+        Ok(bundle)
+    }
+
+    pub async fn get_pic(&self, track: &MusicTrack) -> LxResult<String> {
+        sources::get_pic(&self.http, track).await
+    }
+
+    // ==================== Custom User API Management ====================
+
+    pub async fn import_user_api_script(&self, script: &str) -> LxResult<UserApiInfo> {
+        let meta = parse_script_header(script)?;
+        let id = format!("user_api_{}", uuid::Uuid::new_v4().simple());
+        self.db.save_user_api(
+            &id,
+            &meta.name,
+            &meta.description,
+            &meta.author,
+            &meta.homepage,
+            &meta.version,
+            script,
+        )?;
+        self.activate_user_api(&id).await
+    }
+
+    pub async fn import_user_api_from_url(&self, url: &str) -> LxResult<UserApiInfo> {
+        let script = self.http.get_text(url, None).await?;
+        self.import_user_api_script(&script).await
+    }
+
+    pub async fn activate_user_api(&self, id: &str) -> LxResult<UserApiInfo> {
+        let (mut info, script) = self
+            .db
+            .get_user_api_script(id)?
+            .ok_or_else(|| LxError::NotFound(format!("User API {id} not found")))?;
+
+        let caps = self.user_api.load_script(info.clone(), script).await?;
+        self.db.set_active_user_api(Some(id))?;
+        let mut settings = self.db.load_settings()?;
+        settings.active_user_api_id = Some(id.to_string());
+        self.db.save_settings(&settings)?;
+
+        info.enabled = true;
+        info.capabilities = caps;
+        info.status_message = Some("初始化成功".into());
+        Ok(info)
+    }
+
+    pub async fn list_user_apis(&self) -> LxResult<Vec<UserApiInfo>> {
+        let mut list = self.db.list_user_apis()?;
+        let active_caps = self.user_api.active_capabilities().await;
+        for api in &mut list {
+            if api.enabled {
+                api.capabilities = active_caps.clone();
+            }
+        }
+        Ok(list)
+    }
+
+    pub async fn delete_user_api(&self, id: &str) -> LxResult<()> {
+        let list = self.db.list_user_apis()?;
+        if list.iter().any(|a| a.id == id && a.enabled) {
+            self.user_api.unload().await;
+        }
+        self.db.delete_user_api(id)
+    }
+
+    // ==================== Playlists & Local Music ====================
+
+    pub fn list_playlists(&self) -> LxResult<Vec<Playlist>> {
+        self.db.list_playlists()
+    }
+
+    pub fn create_playlist(&self, name: &str) -> LxResult<Playlist> {
+        self.db.create_playlist(name, None, None)
+    }
+
+    pub fn rename_playlist(&self, id: &str, new_name: &str) -> LxResult<()> {
+        self.db.rename_playlist(id, new_name)
+    }
+
+    pub fn delete_playlist(&self, id: &str) -> LxResult<()> {
+        self.db.delete_playlist(id)
+    }
+
+    pub fn reorder_playlists(&self, ordered_ids: &[String]) -> LxResult<()> {
+        self.db.reorder_playlists(ordered_ids)
+    }
+
+    pub fn reorder_playlist_tracks(
+        &self,
+        playlist_id: &str,
+        ordered_track_ids: &[String],
+    ) -> LxResult<()> {
+        self.db
+            .reorder_playlist_tracks(playlist_id, ordered_track_ids)
+    }
+
+    pub fn get_playlist_tracks(&self, playlist_id: &str) -> LxResult<Vec<MusicTrack>> {
+        self.db.get_playlist_tracks(playlist_id)
+    }
+
+    pub fn add_tracks_to_playlist(
+        &self,
+        playlist_id: &str,
+        tracks: &[MusicTrack],
+        prepend: bool,
+    ) -> LxResult<()> {
+        self.db.add_tracks_to_playlist(playlist_id, tracks, prepend)
+    }
+
+    pub fn remove_tracks_from_playlist(
+        &self,
+        playlist_id: &str,
+        track_ids: &[String],
+    ) -> LxResult<()> {
+        self.db.remove_tracks_from_playlist(playlist_id, track_ids)
+    }
+
+    pub fn toggle_love(&self, track: &MusicTrack) -> LxResult<bool> {
+        if self.db.is_track_in_playlist(LOVE_PLAYLIST_ID, &track.id)? {
+            self.db
+                .remove_tracks_from_playlist(LOVE_PLAYLIST_ID, &[track.id.clone()])?;
+            Ok(false)
+        } else {
+            self.db
+                .add_tracks_to_playlist(LOVE_PLAYLIST_ID, std::slice::from_ref(track), true)?;
+            Ok(true)
+        }
+    }
+
+    pub fn is_loved(&self, track_id: &str) -> LxResult<bool> {
+        self.db.is_track_in_playlist(LOVE_PLAYLIST_ID, track_id)
+    }
+
+    pub fn import_local_folder(&self, folder_path: &str, target_playlist_id: Option<&str>) -> LxResult<u32> {
+        let tracks = scan_local_directory(Path::new(folder_path))?;
+        let count = tracks.len() as u32;
+        let pid = target_playlist_id.unwrap_or(DEFAULT_PLAYLIST_ID);
+        self.db.add_tracks_to_playlist(pid, &tracks, false)?;
+        Ok(count)
+    }
+
+    pub fn record_play(&self, track: &MusicTrack) -> LxResult<()> {
+        self.db.record_play_history(track)
+    }
+
+    pub fn play_history(&self, limit: u32) -> LxResult<Vec<MusicTrack>> {
+        self.db.list_play_history(limit)
+    }
+
+    // ==================== Downloads ====================
+
+    pub async fn start_download(
+        &self,
+        track: MusicTrack,
+        preferred_quality: Option<Quality>,
+    ) -> LxResult<DownloadTask> {
+        let settings = self.db.load_settings()?;
+        let resolved = self.resolve_audio_url(&track, preferred_quality).await?;
+        let lyric = self.get_lyric(&track).await.ok();
+        self.downloader
+            .download_track(track, resolved.url, resolved.quality, lyric, settings)
+            .await
+    }
+
+    pub fn list_downloads(&self) -> LxResult<Vec<DownloadTask>> {
+        self.db.list_download_tasks()
+    }
+
+    pub fn delete_download(&self, id: &str) -> LxResult<()> {
+        self.db.delete_download_task(id)
+    }
+
+    // ==================== Dislike, Settings & Sync ====================
+
+    pub fn add_dislike(&self, name: Option<&str>, singer: Option<&str>) -> LxResult<DislikeRule> {
+        self.db.add_dislike_rule(name, singer)
+    }
+
+    pub fn list_dislikes(&self) -> LxResult<Vec<DislikeRule>> {
+        self.db.list_dislike_rules()
+    }
+
+    pub fn delete_dislike(&self, id: i64) -> LxResult<()> {
+        self.db.delete_dislike_rule(id)
+    }
+
+    pub fn get_settings(&self) -> LxResult<AppSettings> {
+        self.db.load_settings()
+    }
+
+    pub fn update_settings(&self, settings: &AppSettings) -> LxResult<()> {
+        self.http.set_proxy(settings.proxy_url.as_deref())?;
+        self.db.save_settings(settings)
+    }
+
+    pub fn clear_caches(&self) -> LxResult<()> {
+        self.db.clear_caches()
+    }
+
+    pub fn export_playlists_json(&self) -> LxResult<String> {
+        self.db.export_all_playlists_json()
+    }
+
+    pub fn import_playlists_json(&self, json: &str) -> LxResult<u32> {
+        self.db.import_playlists_json(json)
+    }
+
+    pub async fn run_sync(&self, mode: &str) -> LxResult<String> {
+        let settings = self.db.load_settings()?;
+        let server = settings
+            .sync_server_url
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| LxError::InvalidInput("未配置同步服务器地址".into()))?;
+        let auth = settings.sync_auth_code.unwrap_or_default();
+        sync::sync_with_server(self.db.clone(), &server, &auth, mode).await
+    }
+
+    pub fn detect_legacy_lx_dir(&self) -> Option<String> {
+        crate::migrate::detect_default_legacy_dir().map(|p| p.to_string_lossy().to_string())
+    }
+
+    pub async fn import_legacy_lx_data(
+        &self,
+        legacy_dir: Option<&str>,
+    ) -> LxResult<crate::migrate::LegacyImportReport> {
+        let path_opt = legacy_dir.filter(|s| !s.trim().is_empty()).map(Path::new);
+        crate::migrate::import_legacy_lx_desktop(self, path_opt).await
+    }
+
+    // ==================== Full Backup & Cloud Restore ====================
+
+    pub fn is_icloud_available(&self) -> bool {
+        crate::backup::icloud_backup_path(None).is_ok()
+    }
+
+    pub async fn backup_to_target(
+        &self,
+        target: &crate::backup::CloudBackupTarget,
+    ) -> LxResult<String> {
+        let snapshot = crate::backup::create_full_snapshot(&self.db)?;
+        let json = serde_json::to_string_pretty(&snapshot)?;
+        crate::backup::push_backup(&self.http, target, &json).await
+    }
+
+    pub async fn restore_from_target(
+        &self,
+        target: &crate::backup::CloudBackupTarget,
+    ) -> LxResult<crate::backup::BackupRestoreSummary> {
+        let json = crate::backup::pull_backup(&self.http, target).await?;
+        let summary = crate::backup::restore_full_snapshot(&self.db, &json)?;
+        // Apply restored proxy setting & reload active custom user API
+        if let Ok(settings) = self.db.load_settings() {
+            let _ = self.http.set_proxy(settings.proxy_url.as_deref());
+        }
+        let _ = self.init_active_user_api().await;
+        Ok(summary)
+    }
+}

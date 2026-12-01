@@ -1,0 +1,206 @@
+import SwiftUI
+
+public struct SongRowView: View {
+    @Environment(AppState.self) private var appState
+    let track: MusicTrack
+    let index: Int?
+    let onPlay: () -> Void
+    var onRemoveFromPlaylist: (() -> Void)? = nil
+
+    private var isCurrent: Bool {
+        appState.player.currentTrack?.id == track.id
+    }
+
+    private var isLoved: Bool {
+        appState.lovedTrackIds.contains(track.id)
+    }
+
+    public var body: some View {
+        HStack(spacing: 12) {
+            if let idx = index {
+                Group {
+                    if isCurrent && appState.player.isPlaying {
+                        Image(systemName: "waveform")
+                            .foregroundStyle(appState.theme.accent)
+                            .symbolEffect(.variableColor.iterative)
+                    } else {
+                        Text("\(idx + 1)")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 28, alignment: .center)
+            }
+
+            // Cover Thumbnail
+            AsyncImage(url: track.meta.pic_url.flatMap(URL.init)) { phase in
+                switch phase {
+                case .success(let image):
+                    image.resizable().scaledToFill()
+                default:
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(appState.theme.accent.opacity(0.14))
+                        Image(systemName: "music.note")
+                            .font(.caption)
+                            .foregroundStyle(appState.theme.accent)
+                    }
+                }
+            }
+            .frame(width: 40, height: 40)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+
+            // Title & Singer
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(track.name)
+                        .font(.body.weight(isCurrent ? .semibold : .regular))
+                        .foregroundStyle(isCurrent ? appState.theme.accent : .primary)
+                        .lineLimit(1)
+
+                    if let badge = track.highestQualityBadge {
+                        Text(badge)
+                            .font(.system(size: 9, weight: .bold))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(appState.theme.accent.opacity(0.16))
+                            .foregroundStyle(appState.theme.accent)
+                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                    }
+
+                    Text(track.source.shortTag)
+                        .font(.system(size: 9, weight: .medium))
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Color.secondary.opacity(0.15))
+                        .foregroundStyle(.secondary)
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                }
+
+                HStack(spacing: 6) {
+                    Text(track.singer.isEmpty ? "未知歌手" : track.singer)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+
+                    if !track.meta.album_name.isEmpty {
+                        Text("·")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                        Text(track.meta.album_name)
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            // Duration
+            if let interval = track.interval {
+                Text(interval)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, alignment: .trailing)
+            }
+
+            // Quick Actions (unified icon sizing, no overlap on macOS Menu)
+            HStack(spacing: 10) {
+                Button {
+                    onPlay()
+                } label: {
+                    Image(systemName: isCurrent && appState.player.isPlaying ? "pause.fill" : "play.fill")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 12, height: 12)
+                        .foregroundStyle(isCurrent ? appState.theme.accent : .secondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .pointingHandCursor()
+                .help("播放")
+
+                Button {
+                    appState.toggleLove(track)
+                } label: {
+                    Image(systemName: isLoved ? "heart.fill" : "heart")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 13, height: 13)
+                        .foregroundStyle(isLoved ? .pink : .secondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .pointingHandCursor()
+                .help(isLoved ? "取消收藏" : "收藏")
+
+                Menu {
+                    Button {
+                        onPlay()
+                    } label: {
+                        Label("立即播放", systemImage: "play.fill")
+                    }
+
+                    Menu("添加到歌单") {
+                        ForEach(appState.playlists) { pl in
+                            Button(pl.name) {
+                                appState.addTrack(track, toPlaylist: pl.id)
+                            }
+                        }
+                    }
+
+                    Menu("下载音质") {
+                        ForEach(Quality.allCases) { q in
+                            Button(q.displayName) {
+                                appState.startDownload(track, quality: q)
+                            }
+                        }
+                    }
+
+                    if let onRemove = onRemoveFromPlaylist {
+                        Divider()
+                        Button(role: .destructive, action: onRemove) {
+                            Label("从当前歌单移除", systemImage: "trash")
+                        }
+                    }
+
+                    Divider()
+                    Button(role: .destructive) {
+                        appState.addDislike(track: track)
+                    } label: {
+                        Label("不再推荐此歌曲", systemImage: "hand.raised.slash")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 14, height: 14)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .pointingHandCursor()
+                .help("更多操作")
+            }
+        }
+        .padding(.vertical, 6)
+        .padding(.horizontal, 10)
+        .background(isCurrent ? appState.theme.accent.opacity(0.08) : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) {
+            onPlay()
+        }
+        #if os(iOS)
+        .onTapGesture {
+            onPlay()
+        }
+        #endif
+    }
+}

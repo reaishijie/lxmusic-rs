@@ -1,0 +1,54 @@
+[package]
+name = "lx-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# Async runtime
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util"] }
+futures = "0.3"
+
+# HTTP & WebSocket
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip", "deflate", "stream", "multipart"] }
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
+url = "2"
+urlencoding = "2"
+
+# Serialization & SQLite
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+# Crypto & compression (for music SDKs & LX user API scripts)
+aes = "0.8"
+cbc = { version = "0.1", features = ["alloc"] }
+ecb = { version = "0.1", features = ["alloc"] }
+cipher = { version = "0.4", features = ["block-padding"] }
+md-5 = "0.10"
+sha1 = "0.10"
+sha2 = "0.10"
+hmac = "0.12"
+rsa = "0.9"
+num-bigint-dig = "0.8"
+pkcs8 = "0.10"
+base64 = "0.22"
+hex = "0.4"
+flate2 = "1"
+rand = "0.8"
+
+# Embedded JS engine for 100% LX Music v2 custom source script compatibility
+rquickjs = { version = "0.9", features = ["bindgen", "futures", "array-buffer"] }
+
+# Audio metadata tagging (ID3 / FLAC / MP4)
+lofty = "0.22"
+
+# Utilities
+regex = "1"
+once_cell = "1"
+thiserror = "2"
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+html-escape = "0.2"
+walkdir = "2"

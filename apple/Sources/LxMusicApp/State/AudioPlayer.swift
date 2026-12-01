@@ -1,0 +1,420 @@
+import AVFoundation
+import Foundation
+import MediaPlayer
+import Observation
+#if os(macOS)
+import AppKit
+#endif
+
+private struct PlaybackSessionSnapshot: Codable {
+    let queue: [MusicTrack]
+    let currentTrackId: String?
+    let currentIndex: Int
+    let currentTime: Double
+    let duration: Double
+    let playModeRaw: String
+    let volume: Float
+}
+
+@MainActor
+@Observable
+public final class AudioPlayer {
+    public var currentTrack: MusicTrack?
+    public var resolvedSource: MusicSource?
+    public var resolvedQuality: Quality?
+    public var queue: [MusicTrack] = []
+    public var currentIndex: Int = -1
+
+    public var isPlaying: Bool = false
+    public var isLoading: Bool = false
+    public var currentTime: Double = 0
+    public var duration: Double = 0
+    public var volume: Float = 0.85 {
+        didSet {
+            player?.volume = volume
+            saveSessionState()
+        }
+    }
+    public var playbackRate: Float = 1.0 {
+        didSet {
+            if isPlaying { player?.rate = playbackRate }
+        }
+    }
+    public var playMode: PlayMode = .listLoop {
+        didSet { saveSessionState() }
+    }
+
+    public var lyricBundle: LyricBundle?
+    public var currentLyricIndex: Int = -1
+    public var currentLyricText: String = ""
+    public var currentTranslationText: String = ""
+    public var errorBanner: String?
+
+    private var player: AVPlayer?
+    private var timeObserver: Any?
+    private var endObserver: NSObjectProtocol?
+    private var statusObservation: NSKeyValueObservation?
+    private var pendingResumeTime: Double?
+    private var lastSavedTimeMark: Double = -10
+    private var isRestoring = false
+
+    private let sessionFileURL: URL = {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let dir = appSupport.appendingPathComponent("LXMusicMe", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("playback_state.json")
+    }()
+
+    public var onRequestResolveUrl: ((MusicTrack, Quality?) async throws -> ResolvedAudioUrl)?
+    public var onRequestLyric: ((MusicTrack) async -> LyricBundle?)?
+    public var onTrackStarted: ((MusicTrack) -> Void)?
+
+    public init() {
+        configureAudioSession()
+        configureRemoteCommands()
+        restoreSessionState()
+        #if os(macOS)
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.saveSessionState()
+            }
+        }
+        #endif
+    }
+
+    private func configureAudioSession() {
+        #if os(iOS)
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: [])
+            try session.setActive(true)
+        } catch {
+            print("AVAudioSession error: \(error)")
+        }
+        #endif
+    }
+
+    private func configureRemoteCommands() {
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.resume() }
+            return .success
+        }
+        center.pauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.pause() }
+            return .success
+        }
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.togglePlayPause() }
+            return .success
+        }
+        center.nextTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in await self?.playNext() }
+            return .success
+        }
+        center.previousTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in await self?.playPrevious() }
+            return .success
+        }
+        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let posEvent = event as? MPChangePlaybackPositionCommandEvent else {
+                return .commandFailed
+            }
+            Task { @MainActor in self?.seek(to: posEvent.positionTime) }
+            return .success
+        }
+    }
+
+    public func play(track: MusicTrack, inQueue newQueue: [MusicTrack]? = nil, quality: Quality? = nil, startAt: Double? = nil) async {
+        if let q = newQueue, !q.isEmpty {
+            queue = q
+            currentIndex = q.firstIndex(where: { $0.id == track.id }) ?? 0
+        } else if let idx = queue.firstIndex(where: { $0.id == track.id }) {
+            currentIndex = idx
+        } else {
+            queue.insert(track, at: 0)
+            currentIndex = 0
+        }
+
+        currentTrack = track
+        pendingResumeTime = startAt
+        isLoading = true
+        errorBanner = nil
+        lyricBundle = nil
+        currentLyricIndex = -1
+        currentLyricText = "\(track.name) - \(track.singer)"
+        currentTranslationText = ""
+        saveSessionState()
+
+        // Fetch lyrics concurrently
+        Task {
+            if let fetched = await onRequestLyric?(track) {
+                if self.currentTrack?.id == track.id {
+                    self.lyricBundle = fetched
+                }
+            }
+        }
+
+        do {
+            guard let resolver = onRequestResolveUrl else { return }
+            let resolved = try await resolver(track, quality)
+            guard currentTrack?.id == track.id else { return }
+
+            resolvedSource = resolved.source
+            resolvedQuality = resolved.quality
+
+            guard let url = URL(string: resolved.url) else {
+                throw NSError(domain: "AudioPlayer", code: -1, userInfo: [NSLocalizedDescriptionKey: "无效的音频链接"])
+            }
+
+            startPlayback(url: url, track: track)
+            onTrackStarted?(track)
+        } catch {
+            isLoading = false
+            isPlaying = false
+            errorBanner = error.localizedDescription
+        }
+    }
+
+    private func startPlayback(url: URL, track: MusicTrack) {
+        cleanupObservers()
+        let item = AVPlayerItem(url: url)
+        let avPlayer = AVPlayer(playerItem: item)
+        avPlayer.volume = volume
+        self.player = avPlayer
+
+        statusObservation = item.observe(\.status, options: [.new]) { [weak self] observedItem, _ in
+            if observedItem.status == .failed {
+                let errMsg = observedItem.error?.localizedDescription ?? "音频流解码失败"
+                Task { @MainActor [weak self] in
+                    self?.isLoading = false
+                    self?.isPlaying = false
+                    self?.errorBanner = "播放失败: \(errMsg)"
+                }
+            }
+        }
+
+        let interval = CMTime(seconds: 0.1, preferredTimescale: 600)
+        timeObserver = avPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+            let secs = time.seconds
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if secs.isFinite && secs >= 0 {
+                    self.currentTime = secs
+                    self.updateLyricCursor(ms: UInt64(secs * 1000))
+                    if abs(secs - self.lastSavedTimeMark) >= 5.0 {
+                        self.lastSavedTimeMark = secs
+                        self.saveSessionState()
+                    }
+                }
+                if let dur = self.player?.currentItem?.duration.seconds, dur.isFinite && dur > 0 {
+                    self.duration = dur
+                } else if let metaDur = track.duration_secs {
+                    self.duration = Double(metaDur)
+                }
+                self.updateNowPlayingInfo()
+            }
+        }
+
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                await self?.handleTrackEnded()
+            }
+        }
+
+        if let resumeAt = pendingResumeTime, resumeAt > 0.5 {
+            let cm = CMTime(seconds: resumeAt, preferredTimescale: 600)
+            avPlayer.seek(to: cm)
+            currentTime = resumeAt
+            pendingResumeTime = nil
+        }
+        avPlayer.play()
+        if playbackRate != 1.0 {
+            avPlayer.rate = playbackRate
+        }
+        isLoading = false
+        isPlaying = true
+        updateNowPlayingInfo()
+        saveSessionState()
+    }
+
+    public func togglePlayPause() {
+        if isPlaying { pause() } else { resume() }
+    }
+
+    public func pause() {
+        player?.pause()
+        isPlaying = false
+        updateNowPlayingInfo()
+        saveSessionState()
+    }
+
+    public func resume() {
+        guard let player else {
+            if let track = currentTrack {
+                let resumeAt = currentTime > 0.5 ? currentTime : nil
+                Task { await play(track: track, startAt: resumeAt) }
+            }
+            return
+        }
+        player.play()
+        if playbackRate != 1.0 {
+            player.rate = playbackRate
+        }
+        isPlaying = true
+        updateNowPlayingInfo()
+    }
+
+    public func seek(to seconds: Double) {
+        let clamped = max(0, min(seconds, duration))
+        let cm = CMTime(seconds: clamped, preferredTimescale: 600)
+        player?.seek(to: cm)
+        currentTime = clamped
+        updateLyricCursor(ms: UInt64(clamped * 1000))
+        updateNowPlayingInfo()
+        saveSessionState()
+    }
+
+    public func saveSessionState() {
+        guard !isRestoring else { return }
+        let snap = PlaybackSessionSnapshot(
+            queue: queue,
+            currentTrackId: currentTrack?.id,
+            currentIndex: currentIndex,
+            currentTime: currentTime,
+            duration: duration,
+            playModeRaw: playMode.rawValue,
+            volume: volume
+        )
+        if let data = try? JSONEncoder().encode(snap) {
+            try? data.write(to: sessionFileURL, options: .atomic)
+        }
+    }
+
+    private func restoreSessionState() {
+        guard let data = try? Data(contentsOf: sessionFileURL),
+              let snap = try? JSONDecoder().decode(PlaybackSessionSnapshot.self, from: data)
+        else { return }
+        isRestoring = true
+        defer { isRestoring = false }
+
+        queue = snap.queue
+        currentIndex = snap.currentIndex
+        if let tid = snap.currentTrackId,
+           let found = snap.queue.first(where: { $0.id == tid }) {
+            currentTrack = found
+        } else if snap.currentIndex >= 0 && snap.currentIndex < snap.queue.count {
+            currentTrack = snap.queue[snap.currentIndex]
+        }
+        currentTime = snap.currentTime
+        duration = snap.duration
+        if let mode = PlayMode(rawValue: snap.playModeRaw) {
+            playMode = mode
+        }
+        volume = snap.volume
+        if let track = currentTrack {
+            currentLyricText = "\(track.name) - \(track.singer)"
+        }
+    }
+
+    public func playNext() async {
+        guard !queue.isEmpty else { return }
+        switch playMode {
+        case .singleLoop:
+            if let track = currentTrack {
+                seek(to: 0)
+                resume()
+                _ = track
+            }
+        case .shuffle:
+            let nextIdx = Int.random(in: 0..<queue.count)
+            currentIndex = nextIdx
+            await play(track: queue[nextIdx])
+        case .listLoop:
+            let nextIdx = (currentIndex + 1) % queue.count
+            currentIndex = nextIdx
+            await play(track: queue[nextIdx])
+        case .order:
+            let nextIdx = currentIndex + 1
+            if nextIdx < queue.count {
+                currentIndex = nextIdx
+                await play(track: queue[nextIdx])
+            } else {
+                pause()
+            }
+        }
+    }
+
+    public func playPrevious() async {
+        guard !queue.isEmpty else { return }
+        if currentTime > 3 {
+            seek(to: 0)
+            return
+        }
+        let prevIdx = (currentIndex - 1 + queue.count) % queue.count
+        currentIndex = prevIdx
+        await play(track: queue[prevIdx])
+    }
+
+    private func handleTrackEnded() async {
+        if playMode == .singleLoop {
+            seek(to: 0)
+            resume()
+        } else {
+            await playNext()
+        }
+    }
+
+    private func updateLyricCursor(ms: UInt64) {
+        guard let lines = lyricBundle?.lines, !lines.isEmpty else { return }
+        var idx = -1
+        for (i, line) in lines.enumerated() {
+            if line.time_ms <= ms {
+                idx = i
+            } else {
+                break
+            }
+        }
+        if idx != currentLyricIndex {
+            currentLyricIndex = idx
+            if idx >= 0 && idx < lines.count {
+                currentLyricText = lines[idx].text
+                currentTranslationText = lines[idx].translation ?? ""
+            }
+        }
+    }
+
+    private func updateNowPlayingInfo() {
+        guard let track = currentTrack else { return }
+        let info: [String: Any] = [
+            MPMediaItemPropertyTitle: track.name,
+            MPMediaItemPropertyArtist: track.singer,
+            MPMediaItemPropertyAlbumTitle: track.meta.album_name,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: currentTime,
+            MPMediaItemPropertyPlaybackDuration: duration,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(playbackRate) : 0.0,
+        ]
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    private func cleanupObservers() {
+        statusObservation?.invalidate()
+        statusObservation = nil
+        if let obs = timeObserver, let p = player {
+            p.removeTimeObserver(obs)
+        }
+        timeObserver = nil
+        if let end = endObserver {
+            NotificationCenter.default.removeObserver(end)
+        }
+        endObserver = nil
+    }
+}

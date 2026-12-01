@@ -1,0 +1,25 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+
+# SwiftPM / Xcode build artifacts
+apple/.build/
+apple/Generated/
+apple/Sources/CLxCoreFFI/include/lx_ffiFFI.h
+apple/Sources/CLxCoreFFI/include/module.modulemap
+apple/Sources/LxCoreFFI/lx_ffi.swift
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+DerivedData/
+
+# Distribution outputs
+/dist/
+
+# OS & Editor files
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm

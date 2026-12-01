@@ -1,0 +1,518 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+public struct SettingsView: View {
+    @Environment(AppState.self) private var appState
+    @State private var showScriptImporter = false
+    @State private var showLegacyDirImporter = false
+    @State private var showUrlImportSheet = false
+    @State private var importUrlText = ""
+    @State private var proxyText = ""
+    @State private var syncUrlText = ""
+    @State private var syncCodeText = ""
+    @State private var downloadDirText = ""
+
+    public var body: some View {
+        @Bindable var state = appState
+
+        Form {
+            // 0. Original LX Music Migration
+            Section {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("从原版 LX Music 一键迁移")
+                            .font(.headline)
+                        if let dir = appState.detectedLegacyDir {
+                            Text("已检测到原版数据目录：\(dir)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        } else {
+                            Text("未检测到默认原版目录，可手动选择 LxDatas 文件夹")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Text("只读导入歌单、收藏、自定义音源、音质/代理/同步设置与搜索历史，不会修改原版数据。")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                    Spacer()
+
+                    if appState.isImportingLegacy {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        if appState.detectedLegacyDir != nil {
+                            Button {
+                                Task { await appState.importLegacyLxData() }
+                            } label: {
+                                Label("一键导入", systemImage: "square.and.arrow.down.on.square")
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(appState.theme.accent)
+                        }
+
+                        Button("选择目录") {
+                            showLegacyDirImporter = true
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+                .padding(.vertical, 4)
+            } header: {
+                Text("原版配置迁移")
+            }
+
+            // 1. Custom User APIs (Core LX Music Feature)
+            Section {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("自定义音源脚本（兼容 LX Music v2）")
+                            .font(.headline)
+                        Text("基于内置 QuickJS 引擎运行，支持市面上标准 .js 音源脚本")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button {
+                        showScriptImporter = true
+                    } label: {
+                        Label("导入本地脚本", systemImage: "doc.badge.plus")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(appState.theme.accent)
+
+                    Button {
+                        showUrlImportSheet = true
+                    } label: {
+                        Label("在线导入", systemImage: "link")
+                    }
+                    .buttonStyle(.bordered)
+                }
+
+                if appState.userApis.isEmpty {
+                    Text("尚未导入自定义音源。请点击右上角导入 .js 脚本以启用在线歌曲播放与下载。")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 6)
+                } else {
+                    ForEach(appState.userApis) { api in
+                        HStack(spacing: 12) {
+                            Image(systemName: api.enabled ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(api.enabled ? appState.theme.accent : .secondary)
+                                .font(.title3)
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text(api.name).font(.body.weight(.semibold))
+                                    Text("v\(api.version)")
+                                        .font(.caption2)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(Color.secondary.opacity(0.15))
+                                        .clipShape(Capsule())
+                                }
+                                if !api.description.isEmpty {
+                                    Text(api.description)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                if !api.capabilities.isEmpty {
+                                    Text("支持源: " + api.capabilities.map(\.source).joined(separator: ", ").uppercased())
+                                        .font(.caption2)
+                                        .foregroundStyle(appState.theme.accent)
+                                }
+                            }
+
+                            Spacer()
+
+                            if !api.enabled {
+                                Button("启用") {
+                                    Task { await appState.activateUserApi(api.id) }
+                                }
+                                .buttonStyle(.bordered)
+                            }
+
+                            Button(role: .destructive) {
+                                Task { await appState.deleteUserApi(api.id) }
+                            } label: {
+                                Image(systemName: "trash")
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            } header: {
+                Text("自定义音源")
+            }
+
+            // 2. Playback & Quality
+            Section("播放与音质") {
+                Picker("首选音质", selection: $state.settings.preferred_quality) {
+                    ForEach(Quality.allCases) { q in
+                        Text(q.displayName).tag(q)
+                    }
+                }
+                .onChange(of: state.settings.preferred_quality) { _, _ in appState.saveSettings() }
+
+                Toggle("播放失败时自动跨平台换源", isOn: $state.settings.auto_switch_source)
+                    .onChange(of: state.settings.auto_switch_source) { _, _ in appState.saveSettings() }
+
+                Toggle("显示翻译歌词", isOn: $state.settings.show_translation)
+                    .onChange(of: state.settings.show_translation) { _, _ in appState.saveSettings() }
+
+                Toggle("显示罗马音歌词", isOn: $state.settings.show_romaji)
+                    .onChange(of: state.settings.show_romaji) { _, _ in appState.saveSettings() }
+            }
+
+            #if os(macOS)
+            // 2.5 Desktop Lyric Customization
+            Section("桌面歌词") {
+                Toggle("始终置顶在所有窗口最上方", isOn: Binding<Bool>(
+                    get: { (state.settings.extra["lyric.alwaysOnTop"] ?? "true") == "true" },
+                    set: {
+                        state.settings.extra["lyric.alwaysOnTop"] = $0 ? "true" : "false"
+                        appState.saveSettings()
+                        DesktopLyricPanelController.shared.applyWindowSettings(appState: appState)
+                    }
+                ))
+
+                Toggle("锁定歌词位置（开启鼠标穿透，不遮挡点击）", isOn: $state.settings.desktop_lyric_locked)
+                    .onChange(of: state.settings.desktop_lyric_locked) { _, _ in
+                        appState.saveSettings()
+                        DesktopLyricPanelController.shared.applyWindowSettings(appState: appState)
+                    }
+
+                HStack {
+                    Text("字号大小 (\(Int(state.settings.desktop_lyric_font_size)) pt)")
+                    Spacer()
+                    StyledSlider(
+                        value: Binding<Double>(
+                            get: { Double(state.settings.desktop_lyric_font_size) },
+                            set: {
+                                state.settings.desktop_lyric_font_size = Float($0.rounded())
+                                appState.saveSettings()
+                            }
+                        ),
+                        in: 14...56,
+                        tint: appState.theme.accent
+                    )
+                    .frame(width: 210)
+                }
+
+                Picker("字体样式", selection: Binding<DesktopLyricFontOption>(
+                    get: { DesktopLyricFontOption(rawValue: state.settings.extra["lyric.font"] ?? "") ?? .rounded },
+                    set: {
+                        state.settings.extra["lyric.font"] = $0.rawValue
+                        appState.saveSettings()
+                    }
+                )) {
+                    ForEach(DesktopLyricFontOption.allCases) { opt in
+                        Text(opt.displayName).tag(opt)
+                    }
+                }
+
+                ColorPicker("歌词颜色", selection: Binding<Color>(
+                    get: {
+                        if let hex = state.settings.extra["lyric.color"], !hex.isEmpty {
+                            return Color(hexString: hex, fallback: appState.theme.accent)
+                        }
+                        return appState.theme.accent
+                    },
+                    set: {
+                        state.settings.extra["lyric.color"] = $0.toHexString()
+                        appState.saveSettings()
+                    }
+                ), supportsOpacity: false)
+
+                ColorPicker("翻译颜色", selection: Binding<Color>(
+                    get: {
+                        if let hex = state.settings.extra["lyric.transColor"], !hex.isEmpty {
+                            return Color(hexString: hex, fallback: .white)
+                        }
+                        return .white
+                    },
+                    set: {
+                        state.settings.extra["lyric.transColor"] = $0.toHexString()
+                        appState.saveSettings()
+                    }
+                ), supportsOpacity: false)
+
+                HStack {
+                    let bgVal = Double(state.settings.extra["lyric.bgOpacity"] ?? "") ?? 0.22
+                    Text("背景透明度 (\(Int(bgVal * 100))%)")
+                    Spacer()
+                    StyledSlider(
+                        value: Binding<Double>(
+                            get: { Double(state.settings.extra["lyric.bgOpacity"] ?? "") ?? 0.22 },
+                            set: {
+                                state.settings.extra["lyric.bgOpacity"] = String(format: "%.2f", $0)
+                                appState.saveSettings()
+                            }
+                        ),
+                        in: 0...0.85,
+                        tint: appState.theme.accent
+                    )
+                    .frame(width: 210)
+                }
+
+                HStack {
+                    let textVal = Double(state.settings.extra["lyric.textOpacity"] ?? "") ?? 1.0
+                    Text("文字不透明度 (\(Int(textVal * 100))%)")
+                    Spacer()
+                    StyledSlider(
+                        value: Binding<Double>(
+                            get: { Double(state.settings.extra["lyric.textOpacity"] ?? "") ?? 1.0 },
+                            set: {
+                                state.settings.extra["lyric.textOpacity"] = String(format: "%.2f", $0)
+                                appState.saveSettings()
+                            }
+                        ),
+                        in: 0.25...1.0,
+                        tint: appState.theme.accent
+                    )
+                    .frame(width: 210)
+                }
+
+                HStack {
+                    Spacer()
+                    Button {
+                        DesktopLyricPanelController.shared.toggle(appState: appState)
+                    } label: {
+                        Label(appState.isDesktopLyricOpen ? "关闭桌面歌词窗口" : "打开桌面歌词窗口", systemImage: "text.bubble")
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+            #endif
+
+            // 3. Appearance & Theme
+            Section("外观与主题") {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("主题配色")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 12) {
+                            ForEach(AppTheme.allThemes) { th in
+                                Button {
+                                    state.settings.theme_id = th.id
+                                    appState.saveSettings()
+                                } label: {
+                                    VStack(spacing: 6) {
+                                        Circle()
+                                            .fill(th.accent)
+                                            .frame(width: 28, height: 28)
+                                            .overlay {
+                                                if state.settings.theme_id == th.id {
+                                                    Image(systemName: "checkmark")
+                                                        .font(.caption.bold())
+                                                        .foregroundStyle(.white)
+                                                }
+                                            }
+                                        Text(th.name)
+                                            .font(.caption2)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(width: 76)
+                                }
+                                .buttonStyle(.plain)
+                                .pointingHandCursor()
+                            }
+                        }
+                    }
+
+                    #if os(macOS)
+                    Divider()
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("应用图标（实时切换 Dock 图标）")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.secondary)
+                        HStack(spacing: 14) {
+                            let currentIconId = state.settings.extra["app.icon"] ?? "emerald"
+                            ForEach(AppIconOption.allIcons) { iconOpt in
+                                let selected = currentIconId == iconOpt.id
+                                Button {
+                                    state.settings.extra["app.icon"] = iconOpt.id
+                                    appState.saveSettings()
+                                    AppIconOption.applyDockIcon(id: iconOpt.id)
+                                    appState.showToast("已切换应用图标为「\(iconOpt.name)」")
+                                } label: {
+                                    VStack(spacing: 6) {
+                                        Group {
+                                            if let nsImg = iconOpt.loadNSImage() {
+                                                Image(nsImage: nsImg)
+                                                    .resizable()
+                                                    .scaledToFit()
+                                            } else {
+                                                RoundedRectangle(cornerRadius: 12)
+                                                    .fill(Color.secondary.opacity(0.2))
+                                            }
+                                        }
+                                        .frame(width: 58, height: 58)
+                                        .padding(3)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 14)
+                                                .stroke(selected ? appState.theme.accent : Color.clear, lineWidth: 2)
+                                        )
+
+                                        Text(iconOpt.name)
+                                            .font(.caption2.weight(selected ? .semibold : .regular))
+                                            .foregroundStyle(selected ? appState.theme.accent : .primary)
+                                            .lineLimit(1)
+                                    }
+                                    .frame(width: 72)
+                                }
+                                .buttonStyle(.plain)
+                                .pointingHandCursor()
+                            }
+                        }
+                    }
+                    #endif
+                }
+                .padding(.vertical, 6)
+            }
+
+            // 4. Download Settings
+            Section("下载设置") {
+                HStack {
+                    TextField("下载保存目录（留空默认 ~/Music/LXMusicMe）", text: $downloadDirText)
+                    Button("应用") {
+                        state.settings.download_dir = downloadDirText
+                        appState.saveSettings()
+                        appState.showToast("下载目录已更新")
+                    }
+                }
+
+                TextField("文件命名模板", text: $state.settings.file_name_template)
+                    .onSubmit { appState.saveSettings() }
+
+                Toggle("自动写入音频元数据标签（封面/标题/歌手/专辑）", isOn: $state.settings.write_metadata_tags)
+                    .onChange(of: state.settings.write_metadata_tags) { _, _ in appState.saveSettings() }
+
+                Toggle("内嵌同步歌词到音频文件", isOn: $state.settings.embed_lyric_in_file)
+                    .onChange(of: state.settings.embed_lyric_in_file) { _, _ in appState.saveSettings() }
+            }
+
+            // 5. Network & Multi-Device Sync
+            Section("网络代理与多端同步") {
+                HStack {
+                    TextField("HTTP/SOCKS 代理地址 (例如 http://127.0.0.1:7890)", text: $proxyText)
+                    Button("保存代理") {
+                        state.settings.proxy_url = proxyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : proxyText
+                        appState.saveSettings()
+                        appState.showToast("代理设置已保存")
+                    }
+                }
+
+                HStack {
+                    TextField("同步服务器地址 (ws://host:port)", text: $syncUrlText)
+                    TextField("连接码", text: $syncCodeText)
+                        .frame(width: 120)
+                    Button("立即同步") {
+                        state.settings.sync_server_url = syncUrlText
+                        state.settings.sync_auth_code = syncCodeText
+                        appState.saveSettings()
+                        Task { await appState.runSync(mode: "merge") }
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+
+            // 6. Full Backup & Multi-Cloud Restore
+            CloudBackupSectionView()
+
+            // 7. Dislike Blacklist
+            Section("不喜欢黑名单 (\(appState.dislikeRules.count))") {
+                if appState.dislikeRules.isEmpty {
+                    Text("暂无黑名单规则").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    ForEach(appState.dislikeRules) { rule in
+                        HStack {
+                            Text([rule.name, rule.singer].compactMap { $0 }.joined(separator: " - "))
+                            Spacer()
+                            Button("移除") {
+                                appState.deleteDislike(rule.id)
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.red)
+                        }
+                    }
+                }
+            }
+
+            // 7. Data & Cache
+            Section("数据与缓存") {
+                HStack {
+                    Button("清理歌词与链接缓存") {
+                        appState.clearCaches()
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("设置")
+        .onAppear {
+            proxyText = appState.settings.proxy_url ?? ""
+            syncUrlText = appState.settings.sync_server_url ?? ""
+            syncCodeText = appState.settings.sync_auth_code ?? ""
+            downloadDirText = appState.settings.download_dir
+            appState.reloadUserApis()
+            appState.reloadDislikes()
+        }
+        .fileImporter(
+            isPresented: $showScriptImporter,
+            allowedContentTypes: [.javaScript, .plainText, .sourceCode],
+            allowsMultipleSelection: false
+        ) { result in
+            if case .success(let urls) = result, let url = urls.first {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                if let content = try? String(contentsOf: url, encoding: .utf8) {
+                    Task { await appState.importUserApiScript(content) }
+                }
+            }
+        }
+        .fileImporter(
+            isPresented: $showLegacyDirImporter,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            if case .success(let urls) = result, let url = urls.first {
+                let accessed = url.startAccessingSecurityScopedResource()
+                Task {
+                    await appState.importLegacyLxData(customDir: url.path)
+                    if accessed { url.stopAccessingSecurityScopedResource() }
+                }
+            }
+        }
+        .sheet(isPresented: $showUrlImportSheet) {
+            VStack(spacing: 16) {
+                Text("在线导入自定义音源脚本")
+                    .font(.headline)
+                TextField("请输入 .js 脚本直链 URL (https://...)", text: $importUrlText)
+                    .textFieldStyle(.roundedBorder)
+                HStack {
+                    Button("取消") { showUrlImportSheet = false }
+                    Spacer()
+                    Button("导入") {
+                        let url = importUrlText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        showUrlImportSheet = false
+                        importUrlText = ""
+                        if !url.isEmpty {
+                            Task { await appState.importUserApiUrl(url) }
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(appState.theme.accent)
+                }
+            }
+            .padding()
+            .frame(width: 420)
+        }
+    }
+}

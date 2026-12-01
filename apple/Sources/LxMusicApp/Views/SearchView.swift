@@ -1,0 +1,214 @@
+import SwiftUI
+
+public struct SearchView: View {
+    @Environment(AppState.self) private var appState
+
+    private let sourceOptions: [(String, String)] = [
+        ("all", "聚合"),
+        ("wy", "网易"),
+        ("tx", "QQ"),
+        ("kw", "酷我"),
+        ("kg", "酷狗"),
+        ("mg", "咪咕"),
+    ]
+
+    public var body: some View {
+        @Bindable var state = appState
+
+        VStack(spacing: 0) {
+            // Search Header
+            VStack(spacing: 12) {
+                HStack(spacing: 10) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundStyle(.secondary)
+                        TextField("搜索歌曲、歌手、专辑...", text: $state.searchKeyword)
+                            .textFieldStyle(.plain)
+                            .onSubmit {
+                                Task { await appState.performSearch(page: 1) }
+                            }
+                            .onChange(of: state.searchKeyword) { _, newValue in
+                                Task { await appState.fetchSearchTips(for: newValue) }
+                            }
+                        if !state.searchKeyword.isEmpty {
+                            Button {
+                                state.searchKeyword = ""
+                                state.searchTracks = []
+                                state.searchTips = []
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(.quaternary.opacity(0.5))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+
+                    Button("搜索") {
+                        Task { await appState.performSearch(page: 1) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(appState.theme.accent)
+                }
+
+                // Source Picker
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(sourceOptions, id: \.0) { id, title in
+                            Button {
+                                state.searchSource = id
+                                if !state.searchKeyword.isEmpty {
+                                    Task { await appState.performSearch(page: 1) }
+                                } else {
+                                    Task { await appState.loadHotSearch() }
+                                }
+                            } label: {
+                                Text(title)
+                                    .font(.subheadline.weight(state.searchSource == id ? .semibold : .regular))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 5)
+                                    .background(state.searchSource == id ? appState.theme.accent : Color.secondary.opacity(0.12))
+                                    .foregroundStyle(state.searchSource == id ? .white : .primary)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .pointingHandCursor()
+                        }
+                    }
+                }
+
+                // Search Tips
+                if !state.searchTips.isEmpty && state.searchTracks.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(state.searchTips, id: \.self) { tip in
+                                Button {
+                                    state.searchKeyword = tip
+                                    Task { await appState.performSearch(page: 1) }
+                                } label: {
+                                    Text(tip)
+                                        .font(.caption)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 4)
+                                        .background(appState.theme.accent.opacity(0.12))
+                                        .foregroundStyle(appState.theme.accent)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding()
+
+            Divider()
+
+            // Results or Empty Discovery
+            if state.isSearching && state.searchTracks.isEmpty {
+                Spacer()
+                ProgressView("正在全网搜索...")
+                Spacer()
+            } else if state.searchTracks.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 24) {
+                        if !state.searchHistory.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack {
+                                    Label("搜索历史", systemImage: "clock")
+                                        .font(.headline)
+                                    Spacer()
+                                    Button("清空") {
+                                        appState.clearSearchHistory()
+                                    }
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .buttonStyle(.plain)
+                                }
+                                FlowTagsView(items: state.searchHistory) { kw in
+                                    state.searchKeyword = kw
+                                    Task { await appState.performSearch(page: 1) }
+                                }
+                            }
+                        }
+
+                        if !state.hotKeywords.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                Label("大家都在搜", systemImage: "flame.fill")
+                                    .font(.headline)
+                                    .foregroundStyle(appState.theme.accent)
+                                FlowTagsView(items: state.hotKeywords) { kw in
+                                    state.searchKeyword = kw
+                                    Task { await appState.performSearch(page: 1) }
+                                }
+                            }
+                        }
+                    }
+                    .padding()
+                }
+            } else {
+                List {
+                    ForEach(Array(state.searchTracks.enumerated()), id: \.element.id) { idx, track in
+                        SongRowView(track: track, index: idx) {
+                            Task {
+                                await appState.player.play(track: track, inQueue: state.searchTracks)
+                            }
+                        }
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
+                    }
+
+                    if !state.searchTracks.isEmpty {
+                        HStack {
+                            Spacer()
+                            Button {
+                                Task { await appState.performSearch(page: state.searchPage + 1) }
+                            } label: {
+                                if state.isSearching {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Text("加载更多")
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            Spacer()
+                        }
+                        .padding(.vertical, 8)
+                        .listRowSeparator(.hidden)
+                    }
+                }
+                .listStyle(.plain)
+            }
+        }
+        .navigationTitle("搜索")
+    }
+}
+
+private struct FlowTagsView: View {
+    let items: [String]
+    let onTap: (String) -> Void
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 84, maximum: 180), spacing: 8)], alignment: .leading, spacing: 8) {
+            ForEach(items, id: \.self) { item in
+                Button {
+                    onTap(item)
+                } label: {
+                    Text(item)
+                        .font(.subheadline)
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.quaternary.opacity(0.5))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .pointingHandCursor()
+            }
+        }
+    }
+}
