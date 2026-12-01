@@ -378,6 +378,125 @@ impl LxMusicEngine {
         self.db.remove_tracks_from_playlist(playlist_id, track_ids)
     }
 
+    /// Import an online playlist from NetEase (wy), QQ Music (tx), Kuwo (kw), Kugou (kg), or Migu (mg)
+    /// by pasting a share link, share text, short URL, or raw playlist ID.
+    pub async fn import_online_playlist(
+        &self,
+        source_hint: Option<&str>,
+        link_or_id: &str,
+    ) -> LxResult<Playlist> {
+        let input = link_or_id.trim();
+        if input.is_empty() {
+            return Err(LxError::InvalidInput("请输入歌单链接或歌单 ID".into()));
+        }
+
+        let (source, list_id) = self.parse_online_playlist_input(source_hint, input).await?;
+
+        // Fetch first page to get playlist metadata & initial tracks
+        let first = sources::song_list_detail(&self.http, source, &list_id, 1, 100).await?;
+        let mut all_tracks = first.tracks;
+        let total = first.total as usize;
+
+        // Paginate up to 10 pages (1000 tracks) for larger playlists
+        if all_tracks.len() < total && !all_tracks.is_empty() {
+            let mut seen: std::collections::HashSet<String> =
+                all_tracks.iter().map(|t| t.id.clone()).collect();
+            for page in 2..=10u32 {
+                if all_tracks.len() >= total {
+                    break;
+                }
+                match sources::song_list_detail(&self.http, source, &list_id, page, 100).await {
+                    Ok(next) => {
+                        if next.tracks.is_empty() {
+                            break;
+                        }
+                        let mut added = 0usize;
+                        for t in next.tracks {
+                            if seen.insert(t.id.clone()) {
+                                all_tracks.push(t);
+                                added += 1;
+                            }
+                        }
+                        if added == 0 {
+                            break;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+        }
+
+        if all_tracks.is_empty() {
+            return Err(LxError::NotFound(format!(
+                "未能从 {} 获取到歌单歌曲（ID: {}），请检查链接是否公开可见",
+                source.display_name(),
+                list_id
+            )));
+        }
+
+        let name = if first.info.name.trim().is_empty() {
+            format!("{}歌单 {}", source.display_name(), list_id)
+        } else {
+            first.info.name.trim().to_string()
+        };
+
+        let mut playlist = self.db.create_playlist(&name, Some(source), Some(&list_id))?;
+        self.db
+            .add_tracks_to_playlist(&playlist.id, &all_tracks, false)?;
+        playlist.track_count = all_tracks.len() as u32;
+        Ok(playlist)
+    }
+
+    async fn parse_online_playlist_input(
+        &self,
+        source_hint: Option<&str>,
+        input: &str,
+    ) -> LxResult<(MusicSource, String)> {
+        let hint_source = source_hint
+            .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("auto"))
+            .and_then(MusicSource::from_str_opt);
+
+        // Extract first URL if the user pasted share text or a direct link
+        let url_re = regex::Regex::new(r"https?://[^\s\u{3000}]+").unwrap();
+        if let Some(m) = url_re.find(input) {
+            let mut url_str = m
+                .as_str()
+                .trim_end_matches(|c: char| matches!(c, ')' | ']' | '》' | '）' | ',' | '，' | '。'))
+                .to_string();
+
+            // Resolve short links by following HTTP redirects
+            let lower = url_str.to_lowercase();
+            let is_short = lower.contains("163cn.tv")
+                || lower.contains("c6.y.qq.com")
+                || lower.contains("c.y.qq.com/base/fcgi-bin/u")
+                || lower.contains("t1.kugou.com")
+                || lower.contains("t2.kugou.com")
+                || lower.contains("t3.kugou.com")
+                || lower.contains("t4.kugou.com")
+                || lower.contains("c.musicapp.migu.cn");
+
+            if is_short {
+                if let Ok(resp) = self.http.inner().get(&url_str).send().await {
+                    url_str = resp.url().as_str().to_string();
+                }
+            }
+
+            if let Some(parsed) = extract_source_and_id_from_url(&url_str, hint_source) {
+                return Ok(parsed);
+            }
+            return Err(LxError::InvalidInput(format!(
+                "无法从链接中识别平台或歌单 ID：{url_str}"
+            )));
+        }
+
+        // Pure ID input
+        let cleaned = input.trim().to_string();
+        let src = hint_source.ok_or_else(|| {
+            LxError::InvalidInput("输入纯歌单 ID 时，请先选择对应的音乐平台".into())
+        })?;
+        Ok((src, cleaned))
+    }
+
     pub fn toggle_love(&self, track: &MusicTrack) -> LxResult<bool> {
         if self.db.is_track_in_playlist(LOVE_PLAYLIST_ID, &track.id)? {
             self.db
@@ -518,4 +637,64 @@ impl LxMusicEngine {
         let _ = self.init_active_user_api().await;
         Ok(summary)
     }
+}
+
+fn extract_source_and_id_from_url(
+    url_str: &str,
+    hint: Option<MusicSource>,
+) -> Option<(MusicSource, String)> {
+    let lower = url_str.to_lowercase();
+    let detected = if lower.contains("163.com") || lower.contains("163cn.tv") {
+        Some(MusicSource::Wy)
+    } else if lower.contains("qq.com") {
+        Some(MusicSource::Tx)
+    } else if lower.contains("kuwo.cn") {
+        Some(MusicSource::Kw)
+    } else if lower.contains("kugou.com") {
+        Some(MusicSource::Kg)
+    } else if lower.contains("migu.cn") {
+        Some(MusicSource::Mg)
+    } else {
+        hint
+    }?;
+
+    let patterns: &[&str] = match detected {
+        MusicSource::Wy => &[
+            r"[?&]id=(\d+)",
+            r"/playlist/(\d+)",
+        ],
+        MusicSource::Tx => &[
+            r"/playlist/(\d+)",
+            r"[?&](?:tid|disstid|id)=(\d+)",
+            r"/taoge\.html.*[?&]id=(\d+)",
+        ],
+        MusicSource::Kw => &[
+            r"playlist_detail/(\d+)",
+            r"/playlist/(\d+)",
+            r"[?&](?:pid|id)=(\d+)",
+        ],
+        MusicSource::Kg => &[
+            r"special/single/(\d+)",
+            r"[?&]specialid=(\d+)",
+            r"[?&]global_collection_id=([A-Za-z0-9_]+)",
+            r"(gcid_[A-Za-z0-9]+)",
+            r"[?&]id=([A-Za-z0-9_]+)",
+        ],
+        MusicSource::Mg => &[
+            r"/playlist/(\d+)",
+            r"[?&]id=(\d+)",
+        ],
+        MusicSource::Local => &[],
+    };
+
+    for pat in patterns {
+        if let Ok(re) = regex::Regex::new(pat) {
+            if let Some(caps) = re.captures(url_str) {
+                if let Some(id) = caps.get(1) {
+                    return Some((detected, id.as_str().to_string()));
+                }
+            }
+        }
+    }
+    None
 }

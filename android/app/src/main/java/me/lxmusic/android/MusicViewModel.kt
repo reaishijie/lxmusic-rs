@@ -455,6 +455,32 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun importOnlinePlaylist(sourceHint: String?, linkOrId: String, onDone: (Boolean) -> Unit = {}) {
+        val trimmed = linkOrId.trim()
+        if (trimmed.isEmpty()) {
+            showToast("请输入歌单链接或 ID")
+            onDone(false)
+            return
+        }
+        val hint = sourceHint?.takeIf { it.isNotBlank() && it != "auto" }
+        viewModelScope.launch {
+            runCatching {
+                val raw = withContext(Dispatchers.IO) {
+                    engine.importOnlinePlaylist(hint, trimmed)
+                }
+                json.decodeFromString<Playlist>(raw)
+            }.onSuccess { pl ->
+                reloadPlaylists()
+                selectPlaylist(pl.id)
+                showToast("已导入歌单「${pl.name}」(${pl.track_count} 首)")
+                onDone(true)
+            }.onFailure {
+                showToast("导入歌单失败: ${it.message}")
+                onDone(false)
+            }
+        }
+    }
+
     fun renamePlaylist(id: String, newName: String) {
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) return

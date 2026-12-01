@@ -32,6 +32,7 @@ fun LibraryScreen(
 ) {
     var subTab by remember { mutableIntStateOf(0) } // 0: 歌单, 1: 最近播放, 2: 下载
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<Playlist?>(null) }
 
     val lovedIds by vm.lovedIds.collectAsState()
@@ -52,15 +53,27 @@ fun LibraryScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text("音乐库", style = MaterialTheme.typography.headlineMedium)
-            FilledTonalButton(
-                onClick = { showCreateDialog = true },
-                shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                modifier = Modifier.height(34.dp),
-            ) {
-                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("新建歌单", fontSize = 12.5.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(
+                    onClick = { showImportDialog = true },
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.height(34.dp),
+                ) {
+                    Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("在线导入", fontSize = 12.5.sp)
+                }
+                FilledTonalButton(
+                    onClick = { showCreateDialog = true },
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.height(34.dp),
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("新建", fontSize = 12.5.sp)
+                }
             }
         }
 
@@ -129,6 +142,65 @@ fun LibraryScreen(
                 onTrackMore = { onTrackMore(it, null) },
             )
         }
+    }
+
+    if (showImportDialog) {
+        var linkOrId by remember { mutableStateOf("") }
+        var sourceHint by remember { mutableStateOf("auto") }
+        var importing by remember { mutableStateOf(false) }
+
+        AlertDialog(
+            onDismissRequest = { if (!importing) showImportDialog = false },
+            title = { Text("在线导入歌单") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "支持网易云、QQ音乐、酷我、酷狗、咪咕的歌单链接、分享文案（自动解析短链）或纯 ID。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(listOf("auto" to "自动识别") + MUSIC_SOURCES) { (id, label) ->
+                            ModernPillChip(
+                                label = label,
+                                selected = sourceHint == id,
+                                onClick = { sourceHint = id },
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = linkOrId,
+                        onValueChange = { linkOrId = it },
+                        placeholder = { Text("粘贴歌单链接、分享文案或 ID") },
+                        singleLine = false,
+                        maxLines = 3,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !importing && linkOrId.isNotBlank(),
+                    onClick = {
+                        importing = true
+                        vm.importOnlinePlaylist(sourceHint, linkOrId) { ok ->
+                            importing = false
+                            if (ok) {
+                                subTab = 0
+                                showImportDialog = false
+                            }
+                        }
+                    }
+                ) { Text(if (importing) "导入中..." else "开始导入") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !importing,
+                    onClick = { showImportDialog = false }
+                ) { Text("取消") }
+            },
+        )
     }
 
     if (showCreateDialog) {

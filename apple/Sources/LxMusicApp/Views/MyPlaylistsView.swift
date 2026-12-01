@@ -5,6 +5,10 @@ public struct MyPlaylistsView: View {
     @Environment(AppState.self) private var appState
     @State private var showNewPlaylistAlert = false
     @State private var newPlaylistName = ""
+    @State private var showOnlineImportSheet = false
+    @State private var importSourceHint = "auto"
+    @State private var importLinkOrId = ""
+    @State private var isImportingOnline = false
     @State private var showLocalFolderImporter = false
     @State private var showHistoryMode = false
     @State private var draggingPlaylistId: String?
@@ -14,10 +18,23 @@ public struct MyPlaylistsView: View {
         HStack(spacing: 0) {
             // Left Playlist Sidebar
             VStack(spacing: 0) {
-                HStack {
+                HStack(spacing: 4) {
                     Text("我的歌单")
                         .font(.headline)
                     Spacer()
+                    Button {
+                        showOnlineImportSheet = true
+                    } label: {
+                        Image(systemName: "link.badge.plus")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 14, height: 14)
+                            .frame(width: 24, height: 24)
+                    }
+                    .buttonStyle(.plain)
+                    .pointingHandCursor()
+                    .help("从其他音乐平台在线导入歌单")
+
                     Button {
                         showNewPlaylistAlert = true
                     } label: {
@@ -203,6 +220,78 @@ public struct MyPlaylistsView: View {
                 appState.createPlaylist(name: newPlaylistName)
                 newPlaylistName = ""
             }
+        }
+        .sheet(isPresented: $showOnlineImportSheet) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("在线导入歌单")
+                    .font(.title3.bold())
+                Text("直接粘贴网易云、QQ音乐、酷我、酷狗、咪咕的歌单链接、分享文案或纯歌单 ID，支持自动解析短链。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+
+                HStack(spacing: 8) {
+                    Text("来源平台")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    Picker("", selection: $importSourceHint) {
+                        Text("自动识别").tag("auto")
+                        Text("网易云音乐").tag("wy")
+                        Text("QQ音乐").tag("tx")
+                        Text("酷我音乐").tag("kw")
+                        Text("酷狗音乐").tag("kg")
+                        Text("咪咕音乐").tag("mg")
+                    }
+                    .labelsHidden()
+                    .frame(width: 140)
+                }
+
+                TextField(
+                    "",
+                    text: $importLinkOrId,
+                    prompt: Text("例如：https://music.163.com/#/playlist?id=... 或直接粘贴分享文案")
+                )
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+
+                HStack {
+                    Spacer()
+                    Button("取消") {
+                        showOnlineImportSheet = false
+                    }
+                    .disabled(isImportingOnline)
+                    .pointingHandCursor()
+
+                    Button {
+                        isImportingOnline = true
+                        Task {
+                            let ok = await appState.importOnlinePlaylist(
+                                sourceHint: importSourceHint,
+                                linkOrId: importLinkOrId
+                            )
+                            isImportingOnline = false
+                            if ok {
+                                showHistoryMode = false
+                                importLinkOrId = ""
+                                showOnlineImportSheet = false
+                            }
+                        }
+                    } label: {
+                        if isImportingOnline {
+                            ProgressView()
+                                .controlSize(.small)
+                                .padding(.horizontal, 10)
+                        } else {
+                            Text("开始导入")
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(appState.theme.accent)
+                    .disabled(isImportingOnline || importLinkOrId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .pointingHandCursor()
+                }
+            }
+            .padding(20)
+            .frame(width: 460)
         }
         .fileImporter(
             isPresented: $showLocalFolderImporter,

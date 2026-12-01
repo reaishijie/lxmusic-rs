@@ -239,6 +239,18 @@ impl LxEngineHandle {
         Ok(self.engine.remove_tracks_from_playlist(&playlist_id, &track_ids)?)
     }
 
+    pub async fn import_online_playlist(
+        &self,
+        source_hint: Option<String>,
+        link_or_id: String,
+    ) -> Result<String, FfiError> {
+        let pl = self
+            .engine
+            .import_online_playlist(source_hint.as_deref(), &link_or_id)
+            .await?;
+        Ok(serde_json::to_string(&pl)?)
+    }
+
     pub fn toggle_love(&self, track_json: String) -> Result<bool, FfiError> {
         let track: MusicTrack = serde_json::from_str(&track_json)?;
         Ok(self.engine.toggle_love(&track)?)

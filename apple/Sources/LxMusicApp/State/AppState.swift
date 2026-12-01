@@ -345,6 +345,26 @@ public final class AppState {
         showToast("已创建歌单「\(trimmed)」")
     }
 
+    public func importOnlinePlaylist(sourceHint: String?, linkOrId: String) async -> Bool {
+        let trimmed = linkOrId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            showToast("请输入歌单链接或 ID")
+            return false
+        }
+        let hint = (sourceHint == nil || sourceHint == "auto") ? nil : sourceHint
+        do {
+            let json = try await engine.importOnlinePlaylist(sourceHint: hint, linkOrId: trimmed)
+            let pl = try decoder.decode(Playlist.self, from: Data(json.utf8))
+            reloadPlaylists()
+            loadPlaylistTracks(pl.id)
+            showToast("已导入歌单「\(pl.name)」(\(pl.track_count) 首)")
+            return true
+        } catch {
+            showToast("导入歌单失败: \(error.localizedDescription)")
+            return false
+        }
+    }
+
     public func deletePlaylist(id: String) {
         try? engine.deletePlaylist(id: id)
         if selectedPlaylistId == id {
