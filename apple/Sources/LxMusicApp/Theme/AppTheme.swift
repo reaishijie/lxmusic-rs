@@ -3,40 +3,21 @@ import SwiftUI
 import AppKit
 #endif
 
-#if os(macOS)
-private final class PointingHandNSView: NSView {
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
-    }
-
-    override func resetCursorRects() {
-        super.resetCursorRects()
-        addCursorRect(bounds, cursor: .pointingHand)
-    }
-
-    override func cursorUpdate(with event: NSEvent) {
-        NSCursor.pointingHand.set()
-    }
-}
-
-private struct PointingHandCursorBackground: NSViewRepresentable {
-    func makeNSView(context: Context) -> PointingHandNSView {
-        let view = PointingHandNSView()
-        view.translatesAutoresizingMaskIntoConstraints = false
-        return view
-    }
-
-    func updateNSView(_ nsView: PointingHandNSView, context: Context) {
-        nsView.window?.invalidateCursorRects(for: nsView)
-    }
-}
-#endif
-
 public extension View {
     @ViewBuilder
     func pointingHandCursor() -> some View {
         #if os(macOS)
-        self.background(PointingHandCursorBackground())
+        if #available(macOS 15.0, *) {
+            self.pointerStyle(.link)
+        } else {
+            self.onHover { hovering in
+                if hovering {
+                    NSCursor.pointingHand.push()
+                } else {
+                    NSCursor.pop()
+                }
+            }
+        }
         #else
         self
         #endif
