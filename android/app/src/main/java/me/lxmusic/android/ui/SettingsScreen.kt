@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -164,12 +165,14 @@ fun SettingsScreen(
                 Text("优先音质", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        "128k" to "标准 128K",
-                        "320k" to "高清 320K",
-                        "flac" to "无损 FLAC",
-                        "flac24bit" to "Hi-Res 24bit",
-                    ).forEach { (id, label) ->
+                    items(
+                        listOf(
+                            "128k" to "标准 128K",
+                            "320k" to "高清 320K",
+                            "flac" to "无损 FLAC",
+                            "flac24bit" to "Hi-Res 24bit",
+                        )
+                    ) { (id, label) ->
                         FilterChip(
                             selected = settings.preferred_quality == id,
                             onClick = { vm.updateSettings { it.copy(preferred_quality = id) } },
@@ -290,7 +293,7 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("本地 JSON", "WebDAV", "S3 / R2", "Google Drive", "OneDrive").forEachIndexed { idx, name ->
+                    itemsIndexed(listOf("本地 JSON", "WebDAV", "S3 / R2", "Google Drive", "OneDrive")) { idx, name ->
                         FilterChip(
                             selected = backupProvider == idx,
                             onClick = { backupProvider = idx },
