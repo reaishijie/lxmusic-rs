@@ -1,18 +1,57 @@
 import SwiftUI
 #if os(macOS)
 import AppKit
+
+@MainActor
+final class MacAppDelegate: NSObject, NSApplicationDelegate {
+    var openMainWindowAction: (() -> Void)?
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        reopenMainWindow()
+        return true
+    }
+
+    func reopenMainWindow() {
+        let existingMain = NSApp.windows.first { win in
+            !(win is NSPanel)
+                && win.canBecomeMain
+                && win.className != "NSStatusBarWindow"
+        }
+        if let win = existingMain {
+            if win.isMiniaturized {
+                win.deminiaturize(nil)
+            }
+            win.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        } else {
+            openMainWindowAction?()
+            DispatchQueue.main.async {
+                NSApp.activate(ignoringOtherApps: true)
+            }
+        }
+    }
+}
 #endif
 
 @main
 struct LxMusicMeApp: App {
     @State private var appState = AppState()
+    #if os(macOS)
+    @NSApplicationDelegateAdaptor(MacAppDelegate.self) private var appDelegate
+    @Environment(\.openWindow) private var openWindow
+    #endif
 
     var body: some Scene {
-        WindowGroup("LX Music Me") {
+        WindowGroup("LX Music Me", id: "main") {
             ContentView()
                 .environment(appState)
                 #if os(macOS)
                 .frame(minWidth: 960, minHeight: 640)
+                .onAppear {
+                    appDelegate.openMainWindowAction = { [openWindow] in
+                        openWindow(id: "main")
+                    }
+                }
                 #endif
         }
         #if os(macOS)
@@ -43,6 +82,13 @@ struct LxMusicMeApp: App {
                 Text("\(track.name) - \(track.singer)")
                 Divider()
             }
+            Button("显示主窗口") {
+                appDelegate.openMainWindowAction = { [openWindow] in
+                    openWindow(id: "main")
+                }
+                appDelegate.reopenMainWindow()
+            }
+            Divider()
             Button(appState.player.isPlaying ? "暂停" : "播放") {
                 appState.player.togglePlayPause()
             }
