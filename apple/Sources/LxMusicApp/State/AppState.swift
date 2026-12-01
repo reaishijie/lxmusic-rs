@@ -549,6 +549,8 @@ public final class AppState {
         showToast("已清空歌词与音频链接缓存")
     }
 
+    public var syncServerAddress: String?
+
     public func runSync(mode: String) async {
         do {
             let msg = try await engine.runSync(mode: mode)
@@ -557,6 +559,22 @@ public final class AppState {
         } catch {
             showToast("同步失败: \(error.localizedDescription)")
         }
+    }
+
+    public func startSyncServer(port: UInt16, authCode: String) async {
+        do {
+            let addr = try await engine.startSyncServer(port: port, authCode: authCode)
+            syncServerAddress = addr
+            showToast("局域网同步服务已启动：\(addr)")
+        } catch {
+            showToast("启动同步服务失败: \(error.localizedDescription)")
+        }
+    }
+
+    public func stopSyncServer() {
+        try? engine.stopSyncServer()
+        syncServerAddress = nil
+        showToast("已停止局域网同步服务")
     }
 
     public func importLegacyLxData(customDir: String? = nil) async {

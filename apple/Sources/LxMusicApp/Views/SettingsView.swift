@@ -1,5 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#endif
 
 public struct SettingsView: View {
     @Environment(AppState.self) private var appState
@@ -10,6 +13,8 @@ public struct SettingsView: View {
     @State private var proxyText = ""
     @State private var syncUrlText = ""
     @State private var syncCodeText = ""
+    @State private var syncServerPortText = "9527"
+    @State private var syncServerAuthText = "lxmusic"
     @State private var downloadDirText = ""
 
     public var body: some View {
@@ -378,17 +383,31 @@ public struct SettingsView: View {
 
             // 4. Download Settings
             Section("下载设置") {
-                HStack {
-                    TextField("下载保存目录（留空默认 ~/Music/LXMusicMe）", text: $downloadDirText)
+                HStack(spacing: 10) {
+                    Text("下载目录")
+                        .frame(width: 84, alignment: .leading)
+                        .foregroundStyle(.secondary)
+                    TextField("", text: $downloadDirText, prompt: Text("留空默认 ~/Music/LXMusicMe"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
                     Button("应用") {
-                        state.settings.download_dir = downloadDirText
+                        state.settings.download_dir = downloadDirText.trimmingCharacters(in: .whitespacesAndNewlines)
                         appState.saveSettings()
                         appState.showToast("下载目录已更新")
                     }
+                    .buttonStyle(.bordered)
+                    .pointingHandCursor()
                 }
 
-                TextField("文件命名模板", text: $state.settings.file_name_template)
-                    .onSubmit { appState.saveSettings() }
+                HStack(spacing: 10) {
+                    Text("命名模板")
+                        .frame(width: 84, alignment: .leading)
+                        .foregroundStyle(.secondary)
+                    TextField("", text: $state.settings.file_name_template, prompt: Text("{singer} - {name}"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { appState.saveSettings() }
+                }
 
                 Toggle("自动写入音频元数据标签（封面/标题/歌手/专辑）", isOn: $state.settings.write_metadata_tags)
                     .onChange(of: state.settings.write_metadata_tags) { _, _ in appState.saveSettings() }
@@ -397,28 +416,155 @@ public struct SettingsView: View {
                     .onChange(of: state.settings.embed_lyric_in_file) { _, _ in appState.saveSettings() }
             }
 
-            // 5. Network & Multi-Device Sync
-            Section("网络代理与多端同步") {
-                HStack {
-                    TextField("HTTP/SOCKS 代理地址 (例如 http://127.0.0.1:7890)", text: $proxyText)
-                    Button("保存代理") {
-                        state.settings.proxy_url = proxyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : proxyText
+            // 5. Network Proxy
+            Section("网络代理") {
+                let hasProxy = !(state.settings.proxy_url ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                HStack(spacing: 8) {
+                    Text("当前模式")
+                        .frame(width: 84, alignment: .leading)
+                        .foregroundStyle(.secondary)
+                    Text(hasProxy ? "已启用代理" : "直连模式")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background((hasProxy ? Color.orange : appState.theme.accent).opacity(0.16))
+                        .foregroundStyle(hasProxy ? .orange : appState.theme.accent)
+                        .clipShape(Capsule())
+                    Spacer()
+                }
+
+                HStack(spacing: 10) {
+                    Text("代理地址")
+                        .frame(width: 84, alignment: .leading)
+                        .foregroundStyle(.secondary)
+                    TextField(
+                        "",
+                        text: $proxyText,
+                        prompt: Text("留空直连，如 http://127.0.0.1:7890 或 socks5://127.0.0.1:7890")
+                    )
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+
+                    Button("保存") {
+                        let trimmed = proxyText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        state.settings.proxy_url = trimmed.isEmpty ? nil : trimmed
                         appState.saveSettings()
-                        appState.showToast("代理设置已保存")
+                        appState.showToast(trimmed.isEmpty ? "已切换为直连模式" : "代理设置已保存并生效")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(appState.theme.accent)
+                    .pointingHandCursor()
+
+                    if hasProxy {
+                        Button("清除(直连)") {
+                            proxyText = ""
+                            state.settings.proxy_url = nil
+                            appState.saveSettings()
+                            appState.showToast("已清除代理，切换为直连模式")
+                        }
+                        .buttonStyle(.bordered)
+                        .pointingHandCursor()
+                    }
+                }
+            }
+
+            // 5.5 Multi-Device LAN Sync
+            Section("多端同步（局域网 WebSocket）") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("作为服务端（供手机或其他电脑直连同步歌单）")
+                        .font(.caption.bold())
+                        .foregroundStyle(.secondary)
+
+                    HStack(spacing: 10) {
+                        Text("监听端口")
+                            .frame(width: 84, alignment: .leading)
+                            .foregroundStyle(.secondary)
+                        TextField("", text: $syncServerPortText, prompt: Text("9527"))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 90)
+
+                        Text("连接码")
+                            .foregroundStyle(.secondary)
+                        TextField("", text: $syncServerAuthText, prompt: Text("自定义连接码"))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 120)
+
+                        Spacer()
+
+                        if appState.syncServerAddress != nil {
+                            Button("停止服务", role: .destructive) {
+                                appState.stopSyncServer()
+                            }
+                            .buttonStyle(.bordered)
+                            .pointingHandCursor()
+                        } else {
+                            Button("开启同步服务") {
+                                let port = UInt16(syncServerPortText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 9527
+                                let code = syncServerAuthText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                Task { await appState.startSyncServer(port: port, authCode: code) }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(appState.theme.accent)
+                            .pointingHandCursor()
+                        }
+                    }
+
+                    if let addr = appState.syncServerAddress {
+                        HStack(spacing: 10) {
+                            Image(systemName: "dot.radiowaves.left.and.right")
+                                .foregroundStyle(appState.theme.accent)
+                            Text("服务运行中：\(addr)  ·  连接码：\(syncServerAuthText.isEmpty ? "无" : syncServerAuthText)")
+                                .font(.caption.monospaced())
+                                .textSelection(.enabled)
+                            Spacer()
+                            #if os(macOS)
+                            Button("复制地址") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(addr, forType: .string)
+                                appState.showToast("已复制同步地址")
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .pointingHandCursor()
+                            #endif
+                        }
+                        .padding(10)
+                        .background(appState.theme.accent.opacity(0.10))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
                 }
 
-                HStack {
-                    TextField("同步服务器地址 (ws://host:port)", text: $syncUrlText)
-                    TextField("连接码", text: $syncCodeText)
-                        .frame(width: 120)
-                    Button("立即同步") {
-                        state.settings.sync_server_url = syncUrlText
-                        state.settings.sync_auth_code = syncCodeText
-                        appState.saveSettings()
-                        Task { await appState.runSync(mode: "merge") }
+                Divider()
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("作为客户端（连接另一台已开启服务的设备）")
+                        .font(.caption.bold())
+                        .foregroundStyle(.secondary)
+
+                    HStack(spacing: 10) {
+                        Text("服务器地址")
+                            .frame(width: 84, alignment: .leading)
+                            .foregroundStyle(.secondary)
+                        TextField("", text: $syncUrlText, prompt: Text("例如 ws://192.168.1.5:9527"))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+
+                        TextField("", text: $syncCodeText, prompt: Text("连接码"))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 110)
+
+                        Button("立即同步") {
+                            state.settings.sync_server_url = syncUrlText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            state.settings.sync_auth_code = syncCodeText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            appState.saveSettings()
+                            Task { await appState.runSync(mode: "merge") }
+                        }
+                        .buttonStyle(.bordered)
+                        .pointingHandCursor()
                     }
-                    .buttonStyle(.bordered)
                 }
             }
 
@@ -494,7 +640,8 @@ public struct SettingsView: View {
             VStack(spacing: 16) {
                 Text("在线导入自定义音源脚本")
                     .font(.headline)
-                TextField("请输入 .js 脚本直链 URL (https://...)", text: $importUrlText)
+                TextField("", text: $importUrlText, prompt: Text("请输入 .js 脚本直链 URL (https://...)"))
+                    .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                 HStack {
                     Button("取消") { showUrlImportSheet = false }

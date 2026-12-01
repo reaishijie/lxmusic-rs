@@ -12,7 +12,7 @@ use crate::sources;
 use crate::sync;
 use crate::user_api::{parse_script_header, UserApiRuntime};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// Top-level facade orchestrating all LX Music Me core features.
 pub struct LxMusicEngine {
@@ -20,6 +20,7 @@ pub struct LxMusicEngine {
     pub http: Arc<HttpClient>,
     pub user_api: Arc<UserApiRuntime>,
     pub downloader: Arc<DownloadManager>,
+    pub sync_server: Arc<Mutex<sync::SyncServerState>>,
     pub data_dir: PathBuf,
 }
 
@@ -43,6 +44,7 @@ impl LxMusicEngine {
             http,
             user_api,
             downloader,
+            sync_server: Arc::new(Mutex::new(sync::SyncServerState::new())),
             data_dir,
         })
     }
@@ -595,6 +597,20 @@ impl LxMusicEngine {
             .ok_or_else(|| LxError::InvalidInput("未配置同步服务器地址".into()))?;
         let auth = settings.sync_auth_code.unwrap_or_default();
         sync::sync_with_server(self.db.clone(), &server, &auth, mode).await
+    }
+
+    pub async fn start_sync_server(&self, port: u16, auth_code: String) -> LxResult<String> {
+        sync::start_sync_server(self.db.clone(), self.sync_server.clone(), port, auth_code).await
+    }
+
+    pub fn stop_sync_server(&self) {
+        let mut guard = self.sync_server.lock().unwrap();
+        guard.stop();
+    }
+
+    pub fn sync_server_status(&self) -> Option<String> {
+        let guard = self.sync_server.lock().unwrap();
+        guard.active_url()
     }
 
     pub fn detect_legacy_lx_dir(&self) -> Option<String> {

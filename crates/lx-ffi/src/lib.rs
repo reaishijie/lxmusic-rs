@@ -344,6 +344,19 @@ impl LxEngineHandle {
         Ok(self.engine.run_sync(&mode).await?)
     }
 
+    pub async fn start_sync_server(&self, port: u16, auth_code: String) -> Result<String, FfiError> {
+        Ok(self.engine.start_sync_server(port, auth_code).await?)
+    }
+
+    pub fn stop_sync_server(&self) -> Result<(), FfiError> {
+        self.engine.stop_sync_server();
+        Ok(())
+    }
+
+    pub fn sync_server_status(&self) -> Option<String> {
+        self.engine.sync_server_status()
+    }
+
     pub fn detect_legacy_lx_dir(&self) -> Option<String> {
         self.engine.detect_legacy_lx_dir()
     }
