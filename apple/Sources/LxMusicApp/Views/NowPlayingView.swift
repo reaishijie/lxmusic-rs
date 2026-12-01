@@ -137,6 +137,53 @@ public struct NowPlayingView: View {
                             #endif
                         }
                         .foregroundStyle(.white)
+
+                        // Lyric Time Offset Control (-0.5s / reset / +0.5s)
+                        HStack(spacing: 6) {
+                            Button {
+                                player.adjustLyricOffset(by: -500)
+                            } label: {
+                                Text("-0.5s")
+                                    .font(.caption2.monospacedDigit())
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(.white.opacity(0.14))
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .pointingHandCursor()
+                            .help("歌词延后 0.5 秒")
+
+                            Button {
+                                player.resetLyricOffset()
+                            } label: {
+                                let sec = player.lyricOffsetMs / 1000.0
+                                Text(sec == 0 ? "歌词同步" : String(format: "偏移 %+.1fs", sec))
+                                    .font(.caption2.monospacedDigit())
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .background(sec == 0 ? .white.opacity(0.10) : appState.theme.accent.opacity(0.32))
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .pointingHandCursor()
+                            .help("点击重置歌词时间偏移")
+
+                            Button {
+                                player.adjustLyricOffset(by: 500)
+                            } label: {
+                                Text("+0.5s")
+                                    .font(.caption2.monospacedDigit())
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(.white.opacity(0.14))
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .pointingHandCursor()
+                            .help("歌词提前 0.5 秒")
+                        }
+                        .foregroundStyle(.white)
                     }
                     .frame(maxWidth: 300)
 
@@ -168,7 +215,8 @@ public struct NowPlayingView: View {
                                         .id(idx)
                                         .contentShape(Rectangle())
                                         .onTapGesture {
-                                            player.seek(to: Double(line.time_ms) / 1000.0)
+                                            let targetSecs = max(0.0, (Double(line.time_ms) - player.lyricOffsetMs) / 1000.0)
+                                            player.seek(to: targetSecs)
                                         }
                                         .pointingHandCursor()
                                     }

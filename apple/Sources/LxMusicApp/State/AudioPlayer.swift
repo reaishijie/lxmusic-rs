@@ -50,6 +50,8 @@ public final class AudioPlayer {
     public var currentLyricIndex: Int = -1
     public var currentLyricText: String = ""
     public var currentTranslationText: String = ""
+    /// Lyric timing offset in milliseconds (>0 = lyrics appear earlier, <0 = later).
+    public var lyricOffsetMs: Double = 0
     public var errorBanner: String?
 
     private var player: AVPlayer?
@@ -158,6 +160,7 @@ public final class AudioPlayer {
         errorBanner = nil
         lyricBundle = nil
         currentLyricIndex = -1
+        lyricOffsetMs = 0
         currentLyricText = "\(track.name) - \(track.singer)"
         currentTranslationText = ""
         saveSessionState()
@@ -391,11 +394,22 @@ public final class AudioPlayer {
         }
     }
 
+    public func adjustLyricOffset(by deltaMs: Double) {
+        lyricOffsetMs = max(-30_000, min(30_000, lyricOffsetMs + deltaMs))
+        updateLyricCursor(ms: UInt64(max(0, currentTime * 1000)))
+    }
+
+    public func resetLyricOffset() {
+        lyricOffsetMs = 0
+        updateLyricCursor(ms: UInt64(max(0, currentTime * 1000)))
+    }
+
     private func updateLyricCursor(ms: UInt64) {
         guard let lines = lyricBundle?.lines, !lines.isEmpty else { return }
+        let effectiveMs = UInt64(max(0.0, Double(ms) + lyricOffsetMs))
         var idx = -1
         for (i, line) in lines.enumerated() {
-            if line.time_ms <= ms {
+            if line.time_ms <= effectiveMs {
                 idx = i
             } else {
                 break

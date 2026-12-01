@@ -72,6 +72,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private val _currentLyric = MutableStateFlow("")
     val currentLyric = _currentLyric.asStateFlow()
 
+    private val _lyricOffsetMs = MutableStateFlow(0L)
+    val lyricOffsetMs = _lyricOffsetMs.asStateFlow()
+
     private val _lovedIds = MutableStateFlow<Set<String>>(emptySet())
     val lovedIds = _lovedIds.asStateFlow()
 
@@ -212,9 +215,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
                     val lines = _lyricLines.value
                     if (lines.isNotEmpty()) {
+                        val effectivePos = (pos + _lyricOffsetMs.value).coerceAtLeast(0L)
                         var idx = -1
                         for (i in lines.indices) {
-                            if (lines[i].time_ms <= pos) idx = i else break
+                            if (lines[i].time_ms <= effectivePos) idx = i else break
                         }
                         if (idx != _activeLyricIndex.value) {
                             _activeLyricIndex.value = idx
@@ -609,6 +613,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _currentLyric.value = "${track.name} - ${track.singer}"
         _lyricLines.value = emptyList()
         _activeLyricIndex.value = -1
+        _lyricOffsetMs.value = 0L
         _positionMs.value = 0L
         _durationMs.value = (track.duration_secs ?: 0) * 1000L
         _isBuffering.value = true
@@ -725,6 +730,14 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun seekTo(ms: Long) {
         controller?.seekTo(ms.coerceAtLeast(0L))
         _positionMs.value = ms.coerceAtLeast(0L)
+    }
+
+    fun adjustLyricOffset(deltaMs: Long) {
+        _lyricOffsetMs.value = (_lyricOffsetMs.value + deltaMs).coerceIn(-30_000L, 30_000L)
+    }
+
+    fun resetLyricOffset() {
+        _lyricOffsetMs.value = 0L
     }
 
     fun cyclePlayMode() {

@@ -50,6 +50,7 @@ fun NowPlayingScreen(
     val playMode by vm.playMode.collectAsState()
     val lyricLines by vm.lyricLines.collectAsState()
     val activeLyricIndex by vm.activeLyricIndex.collectAsState()
+    val lyricOffsetMs by vm.lyricOffsetMs.collectAsState()
     val lovedIds by vm.lovedIds.collectAsState()
     val settings by vm.settings.collectAsState()
 
@@ -273,14 +274,54 @@ fun NowPlayingScreen(
                             }
                         }
                     } else {
-                        // Full-screen scrolling synced lyrics
-                        SyncedLyricsView(
-                            lines = lyricLines,
-                            activeIndex = activeLyricIndex,
-                            showTranslation = settings.show_translation,
-                            accentColor = accent,
-                            onSeekTo = { vm.seekTo(it) },
-                        )
+                        // Full-screen scrolling synced lyrics + time offset bar
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.White.copy(alpha = 0.14f),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { vm.adjustLyricOffset(-500L) },
+                                ) {
+                                    Text("-0.5s", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp))
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (lyricOffsetMs == 0L) Color.White.copy(alpha = 0.10f) else accent.copy(alpha = 0.30f),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { vm.resetLyricOffset() },
+                                ) {
+                                    val sec = lyricOffsetMs / 1000.0
+                                    val label = if (lyricOffsetMs == 0L) "歌词同步" else "偏移 %+.1fs".format(sec)
+                                    Text(label, color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp))
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.White.copy(alpha = 0.14f),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { vm.adjustLyricOffset(500L) },
+                                ) {
+                                    Text("+0.5s", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp))
+                                }
+                            }
+                            SyncedLyricsView(
+                                lines = lyricLines,
+                                activeIndex = activeLyricIndex,
+                                showTranslation = settings.show_translation,
+                                accentColor = accent,
+                                onSeekTo = { vm.seekTo((it - lyricOffsetMs).coerceAtLeast(0L)) },
+                            )
+                        }
                     }
                 }
             }

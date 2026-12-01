@@ -247,15 +247,14 @@ public struct DesktopLyricWindowView: View {
                         showStylePopover.toggle()
                     } label: {
                         Image(systemName: "slider.horizontal.3")
+                            .foregroundStyle(.white)
                     }
                     .popover(isPresented: $showStylePopover) {
                         DesktopLyricStylePopover()
                             .environment(appState)
-                            .foregroundStyle(.primary)
-                            .buttonStyle(.automatic)
-                            .frame(width: 280)
+                            .frame(width: 290)
                     }
-                    .help("样式设置（字体/颜色/透明度）")
+                    .help("样式与时间偏移设置")
 
                     Divider().frame(height: 12)
 
@@ -268,7 +267,7 @@ public struct DesktopLyricWindowView: View {
                 }
                 .font(.caption)
                 .buttonStyle(.plain)
-                .foregroundStyle(.white)
+                .foregroundColor(.white)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 4)
                 .background(.black.opacity(0.68))
@@ -362,12 +361,16 @@ private struct DesktopLyricStylePopover: View {
             }
         )
 
+        let labelPrimary = Color(nsColor: .labelColor)
+        let labelSecondary = Color(nsColor: .secondaryLabelColor)
+
         VStack(alignment: .leading, spacing: 12) {
             Text("桌面歌词样式")
                 .font(.headline)
+                .foregroundColor(labelPrimary)
 
             HStack {
-                Text("字体").font(.caption).foregroundStyle(.secondary)
+                Text("字体").font(.caption).foregroundColor(labelSecondary)
                 Spacer()
                 Picker("", selection: fontBinding) {
                     ForEach(DesktopLyricFontOption.allCases) { opt in
@@ -380,10 +383,11 @@ private struct DesktopLyricStylePopover: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("字号大小").font(.caption).foregroundStyle(.secondary)
+                    Text("字号大小").font(.caption).foregroundColor(labelSecondary)
                     Spacer()
                     Text("\(Int(state.settings.desktop_lyric_font_size)) pt")
                         .font(.caption.monospacedDigit())
+                        .foregroundColor(labelPrimary)
                 }
                 StyledSlider(value: fontSizeBinding, in: 14...56, tint: appState.theme.accent)
             }
@@ -391,31 +395,73 @@ private struct DesktopLyricStylePopover: View {
             HStack {
                 ColorPicker("歌词颜色", selection: mainColorBinding, supportsOpacity: false)
                     .font(.caption)
+                    .foregroundColor(labelPrimary)
                 Spacer()
                 ColorPicker("翻译颜色", selection: transColorBinding, supportsOpacity: false)
                     .font(.caption)
+                    .foregroundColor(labelPrimary)
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("背景透明度").font(.caption).foregroundStyle(.secondary)
+                    Text("背景透明度").font(.caption).foregroundColor(labelSecondary)
                     Spacer()
                     Text("\(Int(bgOpacityBinding.wrappedValue * 100))%")
                         .font(.caption.monospacedDigit())
+                        .foregroundColor(labelPrimary)
                 }
                 StyledSlider(value: bgOpacityBinding, in: 0...0.85, tint: appState.theme.accent)
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("文字不透明度").font(.caption).foregroundStyle(.secondary)
+                    Text("文字不透明度").font(.caption).foregroundColor(labelSecondary)
                     Spacer()
                     Text("\(Int(textOpacityBinding.wrappedValue * 100))%")
                         .font(.caption.monospacedDigit())
+                        .foregroundColor(labelPrimary)
                 }
                 StyledSlider(value: textOpacityBinding, in: 0.25...1.0, tint: appState.theme.accent)
             }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("歌词时间偏移").font(.caption).foregroundColor(labelSecondary)
+                    Spacer()
+                    let sec = appState.player.lyricOffsetMs / 1000.0
+                    Text(String(format: "%+.1fs", sec))
+                        .font(.caption.monospacedDigit().bold())
+                        .foregroundColor(sec == 0 ? labelSecondary : appState.theme.accent)
+                }
+                HStack(spacing: 8) {
+                    Button("-0.5s") {
+                        appState.player.adjustLyricOffset(by: -500)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .pointingHandCursor()
+
+                    Button("重置") {
+                        appState.player.resetLyricOffset()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(appState.player.lyricOffsetMs == 0)
+                    .pointingHandCursor()
+
+                    Button("+0.5s") {
+                        appState.player.adjustLyricOffset(by: 500)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .pointingHandCursor()
+                }
+            }
         }
+        .foregroundColor(labelPrimary)
+        .buttonStyle(.automatic)
         .padding()
     }
 }
