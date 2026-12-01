@@ -179,7 +179,13 @@ public final class AudioPlayer {
             resolvedSource = resolved.source
             resolvedQuality = resolved.quality
 
-            guard let url = URL(string: resolved.url) else {
+            let url: URL
+            if resolved.url.hasPrefix("file://") {
+                let rawPath = String(resolved.url.dropFirst("file://".count))
+                url = URL(fileURLWithPath: rawPath)
+            } else if let remote = URL(string: resolved.url) {
+                url = remote
+            } else {
                 throw NSError(domain: "AudioPlayer", code: -1, userInfo: [NSLocalizedDescriptionKey: "无效的音频链接"])
             }
 

@@ -4,9 +4,9 @@ use crate::error::{LxError, LxResult};
 use crate::http::HttpClient;
 use crate::local::scan_local_directory;
 use crate::models::{
-    AppSettings, DislikeRule, DownloadTask, LeaderboardBoard, LeaderboardDetail, LyricBundle,
-    MusicSource, MusicTrack, Playlist, Quality, ResolvedAudioUrl, SearchResult, SongListDetail,
-    SongListPage, SongListTag, UserApiInfo,
+    AppSettings, DislikeRule, DownloadStatus, DownloadTask, LeaderboardBoard, LeaderboardDetail,
+    LyricBundle, MusicSource, MusicTrack, Playlist, Quality, ResolvedAudioUrl, SearchResult,
+    SongListDetail, SongListPage, SongListTag, UserApiInfo,
 };
 use crate::sources;
 use crate::sync;
@@ -144,18 +144,40 @@ impl LxMusicEngine {
         track: &MusicTrack,
         preferred_quality: Option<Quality>,
     ) -> LxResult<ResolvedAudioUrl> {
-        // Local file shortcut
-        if track.source == MusicSource::Local {
-            if let Some(ref fp) = track.meta.file_path {
+        // Local file shortcut (explicit file_path on track)
+        if let Some(ref fp) = track.meta.file_path {
+            if !fp.is_empty() && std::path::Path::new(fp).exists() {
                 return Ok(ResolvedAudioUrl {
                     url: format!("file://{fp}"),
                     quality: Quality::Flac,
-                    source: MusicSource::Local,
+                    source: track.source,
                     matched_track: None,
                     from_cache: true,
                 });
             }
+            if track.source == MusicSource::Local {
+                return Err(LxError::NotFound(format!("本地音频文件不存在: {fp}")));
+            }
+        } else if track.source == MusicSource::Local {
             return Err(LxError::NotFound("Local file path missing".into()));
+        }
+
+        // Prefer already-downloaded local file if available (instant offline playback)
+        if let Ok(downloads) = self.db.list_download_tasks() {
+            if let Some(done) = downloads.into_iter().find(|d| {
+                d.status == DownloadStatus::Completed
+                    && d.track.id == track.id
+                    && !d.file_path.is_empty()
+                    && std::path::Path::new(&d.file_path).exists()
+            }) {
+                return Ok(ResolvedAudioUrl {
+                    url: format!("file://{}", done.file_path),
+                    quality: done.quality,
+                    source: track.source,
+                    matched_track: None,
+                    from_cache: true,
+                });
+            }
         }
 
         let settings = self.db.load_settings()?;

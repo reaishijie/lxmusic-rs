@@ -622,8 +622,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 if (_currentTrack.value?.id != track.id) return@onSuccess
                 _currentQuality.value = resolved.quality
                 val artUri = _currentArtwork.value?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
+                val mediaUri = if (resolved.url.startsWith("file://")) {
+                    Uri.fromFile(File(resolved.url.removePrefix("file://")))
+                } else {
+                    Uri.parse(resolved.url)
+                }
                 val mediaItem = MediaItem.Builder()
-                    .setUri(resolved.url)
+                    .setUri(mediaUri)
                     .setMediaMetadata(
                         MediaMetadata.Builder()
                             .setTitle(track.name)

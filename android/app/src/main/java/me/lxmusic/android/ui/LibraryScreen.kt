@@ -391,6 +391,14 @@ private fun PlayHistorySubTab(
 @Composable
 private fun DownloadsSubTab(vm: MusicViewModel) {
     val downloads by vm.downloads.collectAsState()
+    val currentTrack by vm.currentTrack.collectAsState()
+
+    val completedTasks = remember(downloads) {
+        downloads.filter { it.status.equals("Completed", ignoreCase = true) }
+    }
+
+    fun playableTrack(task: DownloadTask): MusicTrack =
+        task.track.copy(meta = task.track.meta.copy(file_path = task.file_path))
 
     if (downloads.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -408,41 +416,99 @@ private fun DownloadsSubTab(vm: MusicViewModel) {
         return
     }
 
-    LazyColumn(
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        items(downloads, key = { it.id }) { task ->
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth(),
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (completedTasks.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Text(
+                    text = "已完成 ${completedTasks.size} 首（支持离线播放）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FilledTonalButton(
+                    onClick = { vm.playAll(completedTasks.map { playableTrack(it) }) },
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.height(34.dp),
                 ) {
-                    AlbumArtwork(url = task.track.meta.pic_url, size = 46.dp, cornerRadius = 10.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(task.track.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = "${task.track.singer} · ${task.quality.uppercase()} · ${task.status_text.ifBlank { task.status }}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    IconButton(onClick = { vm.deleteDownload(task.id) }) {
-                        Icon(
-                            Icons.Default.DeleteOutline,
-                            contentDescription = "删除下载",
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(20.dp),
-                        )
+                    Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("播放全部", fontSize = 12.5.sp)
+                }
+            }
+        }
+
+        LazyColumn(
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            items(downloads, key = { it.id }) { task ->
+                val isCompleted = task.status.equals("Completed", ignoreCase = true)
+                val isCurrent = currentTrack?.id == task.track.id
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                    else MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(enabled = isCompleted) {
+                            val queue = completedTasks.map { playableTrack(it) }
+                            vm.playTrack(playableTrack(task), queue)
+                        },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AlbumArtwork(url = task.track.meta.pic_url, size = 46.dp, cornerRadius = 10.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = task.track.name,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = "${task.track.singer} · ${task.quality.uppercase()} · ${task.status_text.ifBlank { task.status }}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (isCompleted) {
+                            IconButton(
+                                onClick = {
+                                    val queue = completedTasks.map { playableTrack(it) }
+                                    vm.playTrack(playableTrack(task), queue)
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (isCurrent) Icons.Default.GraphicEq else Icons.Default.PlayCircleOutline,
+                                    contentDescription = "播放已下载歌曲",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                        IconButton(onClick = { vm.deleteDownload(task.id) }) {
+                            Icon(
+                                Icons.Default.DeleteOutline,
+                                contentDescription = "删除下载",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }

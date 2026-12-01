@@ -6,23 +6,47 @@ import AppKit
 public struct DownloadsView: View {
     @Environment(AppState.self) private var appState
 
+    private var completedTasks: [DownloadTask] {
+        appState.downloads.filter { $0.status == .Completed }
+    }
+
+    private func playDownload(_ task: DownloadTask) {
+        let queue = completedTasks.map { $0.track }
+        Task {
+            await appState.player.play(track: task.track, inQueue: queue)
+        }
+    }
+
     public var body: some View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("下载管理")
                         .font(.title3.bold())
-                    Text("支持自动写入 ID3/FLAC 标签、封面与内嵌歌词")
+                    Text("支持自动写入 ID3/FLAC 标签、封面与内嵌歌词，已下载歌曲可离线播放")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                if !completedTasks.isEmpty {
+                    Button {
+                        if let first = completedTasks.first {
+                            playDownload(first)
+                        }
+                    } label: {
+                        Label("播放全部 (\(completedTasks.count))", systemImage: "play.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(appState.theme.accent)
+                    .pointingHandCursor()
+                }
                 Button {
                     appState.reloadDownloads()
                 } label: {
                     Label("刷新", systemImage: "arrow.clockwise")
                 }
                 .buttonStyle(.bordered)
+                .pointingHandCursor()
             }
             .padding()
 
@@ -39,11 +63,27 @@ public struct DownloadsView: View {
             } else {
                 List {
                     ForEach(appState.downloads) { task in
+                        let isCurrent = appState.player.currentTrack?.id == task.track.id
                         HStack(spacing: 12) {
+                            if task.status == .Completed {
+                                Button {
+                                    playDownload(task)
+                                } label: {
+                                    Image(systemName: isCurrent && appState.player.isPlaying ? "waveform" : "play.circle.fill")
+                                        .font(.system(size: 22))
+                                        .foregroundStyle(appState.theme.accent)
+                                        .frame(width: 28, height: 28)
+                                }
+                                .buttonStyle(.plain)
+                                .help("播放已下载音频")
+                                .pointingHandCursor()
+                            }
+
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack(spacing: 6) {
                                     Text(task.track.name)
-                                        .font(.body.weight(.medium))
+                                        .font(.body.weight(isCurrent ? .semibold : .medium))
+                                        .foregroundStyle(isCurrent ? appState.theme.accent : .primary)
                                     Text(task.quality.badgeText)
                                         .font(.caption2.bold())
                                         .padding(.horizontal, 5)
@@ -61,8 +101,14 @@ public struct DownloadsView: View {
                                         .tint(appState.theme.accent)
                                 }
                             }
-
-                            Spacer()
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                if task.status == .Completed {
+                                    playDownload(task)
+                                }
+                            }
+                            .pointingHandCursor()
 
                             #if os(macOS)
                             if task.status == .Completed {
@@ -76,6 +122,7 @@ public struct DownloadsView: View {
                                 .buttonStyle(.plain)
                                 .foregroundStyle(.secondary)
                                 .help("在访达中显示")
+                                .pointingHandCursor()
                             }
                             #endif
 
@@ -84,6 +131,7 @@ public struct DownloadsView: View {
                                     appState.startDownload(task.track, quality: task.quality)
                                 }
                                 .buttonStyle(.bordered)
+                                .pointingHandCursor()
                             }
 
                             Button(role: .destructive) {
@@ -95,6 +143,7 @@ public struct DownloadsView: View {
                             }
                             .buttonStyle(.plain)
                             .foregroundStyle(.secondary)
+                            .pointingHandCursor()
                         }
                         .padding(.vertical, 6)
                     }
