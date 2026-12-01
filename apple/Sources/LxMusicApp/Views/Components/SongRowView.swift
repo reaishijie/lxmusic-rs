@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 public struct SongRowView: View {
     @Environment(AppState.self) private var appState
@@ -6,6 +9,8 @@ public struct SongRowView: View {
     let index: Int?
     let onPlay: () -> Void
     var onRemoveFromPlaylist: (() -> Void)? = nil
+    var downloadedFilePath: String? = nil
+    var customRemoveLabel: String? = nil
 
     private var isCurrent: Bool {
         appState.player.currentTrack?.id == track.id
@@ -160,10 +165,20 @@ public struct SongRowView: View {
                         }
                     }
 
+                    #if os(macOS)
+                    if let filePath = downloadedFilePath, !filePath.isEmpty {
+                        Button {
+                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: filePath)])
+                        } label: {
+                            Label("在访达中显示", systemImage: "folder")
+                        }
+                    }
+                    #endif
+
                     if let onRemove = onRemoveFromPlaylist {
                         Divider()
                         Button(role: .destructive, action: onRemove) {
-                            Label("从当前歌单移除", systemImage: "trash")
+                            Label(customRemoveLabel ?? "从当前歌单移除", systemImage: "trash")
                         }
                     }
 

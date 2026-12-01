@@ -6,6 +6,10 @@ import AppKit
 public struct DownloadsView: View {
     @Environment(AppState.self) private var appState
 
+    private var activeTasks: [DownloadTask] {
+        appState.downloads.filter { $0.status != .Completed }
+    }
+
     private var completedTasks: [DownloadTask] {
         appState.downloads.filter { $0.status == .Completed }
     }
@@ -23,7 +27,7 @@ public struct DownloadsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("下载管理")
                         .font(.title3.bold())
-                    Text("支持自动写入 ID3/FLAC 标签、封面与内嵌歌词，已下载歌曲可离线播放")
+                    Text("已下载 \(completedTasks.count) 首 · 自动写入封面与歌词标签，支持离线播放")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -34,7 +38,7 @@ public struct DownloadsView: View {
                             playDownload(first)
                         }
                     } label: {
-                        Label("播放全部 (\(completedTasks.count))", systemImage: "play.fill")
+                        Label("播放全部", systemImage: "play.fill")
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(appState.theme.accent)
@@ -61,94 +65,99 @@ public struct DownloadsView: View {
                 )
                 Spacer()
             } else {
-                List {
-                    ForEach(appState.downloads) { task in
-                        let isCurrent = appState.player.currentTrack?.id == task.track.id
-                        HStack(spacing: 12) {
-                            if task.status == .Completed {
-                                Button {
-                                    playDownload(task)
-                                } label: {
-                                    Image(systemName: isCurrent && appState.player.isPlaying ? "waveform" : "play.circle.fill")
-                                        .font(.system(size: 22))
-                                        .foregroundStyle(appState.theme.accent)
-                                        .frame(width: 28, height: 28)
-                                }
-                                .buttonStyle(.plain)
-                                .help("播放已下载音频")
-                                .pointingHandCursor()
-                            }
-
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack(spacing: 6) {
-                                    Text(task.track.name)
-                                        .font(.body.weight(isCurrent ? .semibold : .medium))
-                                        .foregroundStyle(isCurrent ? appState.theme.accent : .primary)
-                                    Text(task.quality.badgeText)
-                                        .font(.caption2.bold())
-                                        .padding(.horizontal, 5)
-                                        .padding(.vertical, 1)
-                                        .background(appState.theme.accent.opacity(0.16))
-                                        .foregroundStyle(appState.theme.accent)
-                                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                                }
-                                Text("\(task.track.singer) · \(task.status_text)")
-                                    .font(.caption)
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        if !activeTasks.isEmpty {
+                            HStack {
+                                Text("进行中 / 未完成 (\(activeTasks.count))")
+                                    .font(.caption.bold())
                                     .foregroundStyle(.secondary)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.top, 10)
+                            .padding(.bottom, 4)
 
-                                if task.status == .Downloading {
-                                    ProgressView(value: task.progress)
-                                        .tint(appState.theme.accent)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                if task.status == .Completed {
-                                    playDownload(task)
-                                }
-                            }
-                            .pointingHandCursor()
+                            ForEach(activeTasks) { task in
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        HStack(spacing: 6) {
+                                            Text(task.track.name)
+                                                .font(.body.weight(.medium))
+                                                .lineLimit(1)
+                                            Text(task.quality.badgeText)
+                                                .font(.system(size: 9, weight: .bold))
+                                                .padding(.horizontal, 4)
+                                                .padding(.vertical, 1)
+                                                .background(appState.theme.accent.opacity(0.16))
+                                                .foregroundStyle(appState.theme.accent)
+                                                .clipShape(RoundedRectangle(cornerRadius: 3))
+                                        }
+                                        Text("\(task.track.singer) · \(task.status_text)")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                        if task.status == .Downloading {
+                                            ProgressView(value: task.progress)
+                                                .tint(appState.theme.accent)
+                                        }
+                                    }
 
-                            #if os(macOS)
-                            if task.status == .Completed {
-                                Button {
-                                    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: task.file_path)])
-                                } label: {
-                                    Image(systemName: "folder")
-                                        .font(.system(size: AppIconSize.rowAction))
-                                        .frame(width: AppIconSize.rowActionBox, height: AppIconSize.rowActionBox)
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(.secondary)
-                                .help("在访达中显示")
-                                .pointingHandCursor()
-                            }
-                            #endif
+                                    Spacer()
 
-                            if task.status == .Failed {
-                                Button("重试") {
-                                    appState.startDownload(task.track, quality: task.quality)
-                                }
-                                .buttonStyle(.bordered)
-                                .pointingHandCursor()
-                            }
+                                    if task.status == .Failed {
+                                        Button("重试") {
+                                            appState.startDownload(task.track, quality: task.quality)
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .pointingHandCursor()
+                                    }
 
-                            Button(role: .destructive) {
-                                appState.deleteDownload(task.id)
-                            } label: {
-                                Image(systemName: "trash")
-                                    .font(.system(size: AppIconSize.rowAction))
-                                    .frame(width: AppIconSize.rowActionBox, height: AppIconSize.rowActionBox)
+                                    Button(role: .destructive) {
+                                        appState.deleteDownload(task.id)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                            .font(.system(size: AppIconSize.rowAction))
+                                            .frame(width: AppIconSize.rowActionBox, height: AppIconSize.rowActionBox)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .foregroundStyle(.secondary)
+                                    .pointingHandCursor()
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                                .background(Color.secondary.opacity(0.06))
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                                .padding(.horizontal, 8)
                             }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.secondary)
-                            .pointingHandCursor()
                         }
-                        .padding(.vertical, 6)
+
+                        if !completedTasks.isEmpty {
+                            if !activeTasks.isEmpty {
+                                HStack {
+                                    Text("已下载 (\(completedTasks.count))")
+                                        .font(.caption.bold())
+                                        .foregroundStyle(.secondary)
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.top, 12)
+                                .padding(.bottom, 4)
+                            }
+
+                            ForEach(Array(completedTasks.enumerated()), id: \.element.id) { idx, task in
+                                SongRowView(
+                                    track: task.track,
+                                    index: idx,
+                                    onPlay: { playDownload(task) },
+                                    onRemoveFromPlaylist: { appState.deleteDownload(task.id) },
+                                    downloadedFilePath: task.file_path,
+                                    customRemoveLabel: "删除下载记录"
+                                )
+                            }
+                        }
                     }
+                    .padding(.vertical, 6)
                 }
-                .listStyle(.plain)
             }
         }
         .navigationTitle("下载管理")
