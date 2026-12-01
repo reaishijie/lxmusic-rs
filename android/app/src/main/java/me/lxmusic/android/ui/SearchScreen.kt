@@ -17,9 +17,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.lxmusic.android.*
@@ -51,7 +53,6 @@ fun SearchScreen(
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
-        // Title + Rounded Search Bar
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             Text("搜索", style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(10.dp))
@@ -61,7 +62,13 @@ fun SearchScreen(
                 placeholder = { Text("搜索歌曲、歌手、专辑...") },
                 singleLine = true,
                 shape = CircleShape,
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                leadingIcon = {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
                 trailingIcon = {
                     if (keyword.isNotEmpty()) {
                         IconButton(onClick = { keyword = "" }) {
@@ -74,40 +81,39 @@ fun SearchScreen(
                 colors = OutlinedTextFieldDefaults.colors(
                     unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                     focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
                 ),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
 
-        // Source chips
+        // Borderless source pills
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(SEARCH_SOURCES) { (id, name) ->
-                FilterChip(
+                ModernPillChip(
+                    label = name,
                     selected = source == id,
                     onClick = {
                         vm.setSearchSource(id)
                         if (keyword.isNotBlank()) vm.search(keyword, id)
                     },
-                    label = { Text(name, fontSize = 13.sp) },
-                    shape = CircleShape,
                 )
             }
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(10.dp))
 
         if (loading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(strokeWidth = 2.5.dp)
             }
         } else if (tracks.isEmpty()) {
-            // Hot search & Search history landing view
             LazyColumn(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -123,7 +129,7 @@ fun SearchScreen(
                                 Text("清空", fontSize = 12.5.sp)
                             }
                         }
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(4.dp))
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -149,27 +155,63 @@ fun SearchScreen(
 
                 if (hotSearch.isNotEmpty()) {
                     item {
-                        Text("热门搜索", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(10.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            hotSearch.take(20).forEach { tag ->
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .clickable { doSearch(tag) },
-                                ) {
-                                    Text(
-                                        text = tag,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        Icons.Default.LocalFireDepartment,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFF6B4A),
+                                        modifier = Modifier.size(20.dp),
                                     )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("热搜榜", style = MaterialTheme.typography.titleMedium)
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                val pairs = hotSearch.take(16).chunked(2)
+                                pairs.forEachIndexed { rowIdx, pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        pair.forEachIndexed { colIdx, tag ->
+                                            val rank = rowIdx * 2 + colIdx + 1
+                                            val rankColor = when (rank) {
+                                                1 -> Color(0xFFFF5252)
+                                                2 -> Color(0xFFFF8A4C)
+                                                3 -> Color(0xFFFFB800)
+                                                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                            }
+                                            Row(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .clickable { doSearch(tag) }
+                                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = "$rank",
+                                                    fontSize = 13.sp,
+                                                    fontWeight = if (rank <= 3) FontWeight.ExtraBold else FontWeight.Medium,
+                                                    color = rankColor,
+                                                    modifier = Modifier.width(22.dp),
+                                                )
+                                                Text(
+                                                    text = tag,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = if (rank <= 3) FontWeight.SemiBold else FontWeight.Normal,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
@@ -177,7 +219,6 @@ fun SearchScreen(
                 }
             }
         } else {
-            // Results list
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -186,23 +227,24 @@ fun SearchScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "找到 ${tracks.size} 首结果",
+                    text = "找到 ${tracks.size} 首歌曲",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 FilledTonalButton(
                     onClick = { vm.playAll(tracks) },
+                    shape = CircleShape,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     modifier = Modifier.height(34.dp),
                 ) {
                     Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("播放全部", fontSize = 13.sp)
+                    Text("播放全部", fontSize = 12.5.sp)
                 }
             }
 
             LazyColumn(
-                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 16.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 18.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 itemsIndexed(tracks, key = { idx, t -> "${t.id}_$idx" }) { idx, track ->

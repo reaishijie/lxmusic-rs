@@ -1,5 +1,7 @@
 package me.lxmusic.android.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,6 +29,40 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import me.lxmusic.android.*
+
+@Composable
+fun ModernPillChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.surfaceContainer,
+        label = "pill_bg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimary
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        label = "pill_fg",
+    )
+    Surface(
+        shape = CircleShape,
+        color = bg,
+        modifier = modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            text = label,
+            color = fg,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+        )
+    }
+}
 
 @Composable
 fun AlbumArtwork(
@@ -44,7 +81,7 @@ fun AlbumArtwork(
             .clip(shape)
             .background(
                 Brush.linearGradient(
-                    colors = listOf(container, primary.copy(alpha = 0.22f))
+                    colors = listOf(container, primary.copy(alpha = 0.24f))
                 )
             ),
         contentAlignment = Alignment.Center,
@@ -78,16 +115,16 @@ fun SourceBadge(source: String) {
     }
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(5.dp))
             .background(bg)
-            .padding(horizontal = 5.dp, vertical = 1.dp)
+            .padding(horizontal = 5.dp, vertical = 1.5.dp)
     ) {
         Text(
             text = sourceLabel(source),
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             color = fg,
-            lineHeight = 13.sp,
+            lineHeight = 12.sp,
         )
     }
 }
@@ -102,41 +139,54 @@ fun TrackRow(
     onClick: () -> Unit,
     onMoreClick: () -> Unit,
 ) {
+    val accent = MaterialTheme.colorScheme.primary
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .padding(vertical = 2.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(
-                if (isActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                if (isActive) accent.copy(alpha = 0.12f)
                 else Color.Transparent
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (isActive) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(26.dp)
+                    .clip(CircleShape)
+                    .background(accent)
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+
         if (index != null) {
             val rankColor = when (index) {
                 1 -> Color(0xFFFFB800)
-                2 -> Color(0xFFB8C4D0)
-                3 -> Color(0xFFCD7F32)
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                2 -> Color(0xFFC0CAD6)
+                3 -> Color(0xFFD98A4B)
+                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
             }
             Box(
-                modifier = Modifier.width(30.dp),
+                modifier = Modifier.width(28.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 if (isActive) {
                     Icon(
                         imageVector = Icons.Default.GraphicEq,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = accent,
                         modifier = Modifier.size(18.dp),
                     )
                 } else {
                     Text(
                         text = "$index",
-                        fontSize = if (index <= 3) 14.sp else 13.sp,
-                        fontWeight = if (index <= 3) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = if (index <= 3) 14.sp else 12.5.sp,
+                        fontWeight = if (index <= 3) FontWeight.ExtraBold else FontWeight.Medium,
                         color = rankColor,
                     )
                 }
@@ -145,7 +195,7 @@ fun TrackRow(
         }
 
         if (showArtwork) {
-            AlbumArtwork(url = track.meta.pic_url, size = 46.dp, cornerRadius = 8.dp)
+            AlbumArtwork(url = track.meta.pic_url, size = 48.dp, cornerRadius = 10.dp)
             Spacer(Modifier.width(12.dp))
         }
 
@@ -155,9 +205,9 @@ fun TrackRow(
                     text = track.name,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
                     fontSize = 15.sp,
-                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    color = if (isActive) accent else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (isLoved) {
@@ -197,20 +247,20 @@ fun TrackRow(
             Text(
                 text = track.interval,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
 
         IconButton(
             onClick = onMoreClick,
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(34.dp),
         ) {
             Icon(
                 imageVector = Icons.Default.MoreVert,
                 contentDescription = "更多操作",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(19.dp),
             )
         }
     }
@@ -232,19 +282,20 @@ fun TrackActionSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 18.dp)
                 .padding(bottom = 28.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(bottom = 14.dp),
+                modifier = Modifier.padding(bottom = 16.dp),
             ) {
-                AlbumArtwork(url = track.meta.pic_url, size = 48.dp, cornerRadius = 10.dp)
-                Spacer(Modifier.width(12.dp))
+                AlbumArtwork(url = track.meta.pic_url, size = 52.dp, cornerRadius = 12.dp)
+                Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.name,
@@ -252,16 +303,23 @@ fun TrackActionSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        text = "${track.singer} · ${sourceLabel(track.source)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Spacer(Modifier.height(2.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        SourceBadge(track.source)
+                        Text(
+                            text = track.singer,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
             Spacer(Modifier.height(6.dp))
 
             SheetActionItem(
@@ -299,7 +357,7 @@ fun TrackActionSheet(
 
 @Composable
 private fun SheetActionItem(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     iconTint: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit,
@@ -307,7 +365,7 @@ private fun SheetActionItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -338,6 +396,7 @@ fun AddToPlaylistDialog(
                     onValueChange = { newName = it },
                     placeholder = { Text("输入歌单名称") },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
             } else {
@@ -346,21 +405,21 @@ fun AddToPlaylistDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable { creating = true }
                                 .padding(vertical = 10.dp, horizontal = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(Icons.Default.AddCircleOutline, null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(10.dp))
-                            Text("新建歌单", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                            Text("新建歌单", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     items(playlists, key = { it.id }) { pl ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable { onSelect(pl); onDismiss() }
                                 .padding(vertical = 10.dp, horizontal = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -368,7 +427,7 @@ fun AddToPlaylistDialog(
                             Icon(Icons.AutoMirrored.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(pl.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(pl.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                                 Text("${pl.track_count} 首", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -411,32 +470,17 @@ fun FloatingMiniPlayer(
     onOpenQueue: () -> Unit,
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        shadowElevation = 10.dp,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(enabled = track != null, onClick = onOpenNowPlaying),
     ) {
         Column {
-            // Subtle progress bar at the top edge
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.5.dp)
-                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress.coerceIn(0f, 1f))
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.primary)
-                )
-            }
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -445,10 +489,10 @@ fun FloatingMiniPlayer(
             ) {
                 AlbumArtwork(
                     url = artworkUrl ?: track?.meta?.pic_url,
-                    size = 42.dp,
-                    cornerRadius = 10.dp,
+                    size = 44.dp,
+                    cornerRadius = 12.dp,
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(11.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track?.name ?: "LX Music Me",
@@ -457,6 +501,7 @@ fun FloatingMiniPlayer(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.5.sp,
                     )
+                    Spacer(Modifier.height(1.dp))
                     Text(
                         text = when {
                             track == null -> "探索音乐，畅听无损"
@@ -476,7 +521,7 @@ fun FloatingMiniPlayer(
                         modifier = Modifier
                             .padding(horizontal = 10.dp)
                             .size(22.dp),
-                        strokeWidth = 2.dp,
+                        strokeWidth = 2.2.dp,
                     )
                 } else {
                     IconButton(onClick = onTogglePlay, modifier = Modifier.size(38.dp)) {
@@ -496,12 +541,27 @@ fun FloatingMiniPlayer(
                         }
                     }
                 }
-                IconButton(onClick = onNext, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onNext, modifier = Modifier.size(34.dp)) {
                     Icon(Icons.Default.SkipNext, contentDescription = "下一首", modifier = Modifier.size(22.dp))
                 }
-                IconButton(onClick = onOpenQueue, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onOpenQueue, modifier = Modifier.size(34.dp)) {
                     Icon(Icons.AutoMirrored.Filled.QueueMusic, contentDescription = "播放队列", modifier = Modifier.size(20.dp))
                 }
+            }
+
+            // Sleek bottom progress bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.5.dp)
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.primary)
+                )
             }
         }
     }

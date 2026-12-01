@@ -23,6 +23,9 @@ impl HttpClient {
         let mut builder = Client::builder()
             .timeout(Duration::from_secs(20))
             .connect_timeout(Duration::from_secs(10))
+            .pool_idle_timeout(Duration::from_secs(15))
+            .pool_max_idle_per_host(4)
+            .tcp_keepalive(Duration::from_secs(20))
             .user_agent(DEFAULT_UA)
             .gzip(true)
             .deflate(true);
@@ -31,6 +34,9 @@ impl HttpClient {
             let proxy = Proxy::all(proxy_str)
                 .map_err(|e| LxError::InvalidInput(format!("Invalid proxy URL: {e}")))?;
             builder = builder.proxy(proxy);
+        } else {
+            // Never inherit stale/broken environment proxies when direct mode is selected
+            builder = builder.no_proxy();
         }
 
         builder.build().map_err(LxError::from)

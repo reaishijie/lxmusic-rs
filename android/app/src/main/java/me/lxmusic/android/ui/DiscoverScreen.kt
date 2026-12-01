@@ -19,6 +19,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -48,7 +50,7 @@ fun DiscoverScreen(
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
-        // Header with segmented tabs
+        // Editorial header + pill switcher
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -56,12 +58,12 @@ fun DiscoverScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("发现音乐", style = MaterialTheme.typography.headlineMedium)
+            Text("发现", style = MaterialTheme.typography.headlineMedium)
 
             Row(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
                     .padding(3.dp),
             ) {
                 listOf("排行榜", "歌单广场").forEachIndexed { idx, label ->
@@ -71,7 +73,7 @@ fun DiscoverScreen(
                             .clip(CircleShape)
                             .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
                             .clickable { subTab = idx }
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
                     ) {
                         Text(
                             text = label,
@@ -106,25 +108,26 @@ private fun LeaderboardSubTab(
     val currentTrack by vm.currentTrack.collectAsState()
     val lovedIds by vm.lovedIds.collectAsState()
 
+    val selectedBoard = boards.firstOrNull { it.id == selectedBoardId }
+
     Column(modifier = Modifier.fillMaxSize()) {
-        // Source chips
+        // Source pills
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(MUSIC_SOURCES) { (id, name) ->
-                FilterChip(
+                ModernPillChip(
+                    label = name,
                     selected = source == id,
                     onClick = { vm.selectLeaderboardSource(id) },
-                    label = { Text(name, fontSize = 13.sp) },
-                    shape = CircleShape,
                 )
             }
         }
 
-        // Board selector chips
+        // Board selector row
         if (boards.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -134,7 +137,7 @@ private fun LeaderboardSubTab(
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainer,
+                        else MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { vm.selectLeaderboardBoard(board) },
@@ -152,41 +155,97 @@ private fun LeaderboardSubTab(
             }
         }
 
-        // Play All Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = if (tracks.isNotEmpty()) "共 ${tracks.size} 首歌曲" else "",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (tracks.isNotEmpty()) {
-                FilledTonalButton(
-                    onClick = { vm.playAll(tracks) },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.height(34.dp),
-                ) {
-                    Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("播放全部", fontSize = 13.sp)
-                }
-            }
-        }
+        Spacer(Modifier.height(10.dp))
 
         if (loading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(strokeWidth = 2.5.dp)
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 16.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 18.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                // Featured Hero Card for the active board
+                if (tracks.isNotEmpty() && selectedBoard != null) {
+                    item {
+                        val topTrack = tracks.first()
+                        val accent = MaterialTheme.colorScheme.primary
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .height(132.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        ) {
+                            if (!topTrack.meta.pic_url.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = topTrack.meta.pic_url,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .blur(26.dp)
+                                        .alpha(0.45f),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(
+                                                Color(0xDD0B0F14),
+                                                accent.copy(alpha = 0.25f),
+                                                Color(0x990B0F14),
+                                            )
+                                        )
+                                    )
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                AlbumArtwork(url = topTrack.meta.pic_url, size = 94.dp, cornerRadius = 14.dp)
+                                Spacer(Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = selectedBoard.name,
+                                        color = Color.White,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        text = "TOP 1 · ${topTrack.name} - ${topTrack.singer}",
+                                        color = Color.White.copy(alpha = 0.78f),
+                                        fontSize = 12.5.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                    Button(
+                                        onClick = { vm.playAll(tracks) },
+                                        shape = CircleShape,
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                                        modifier = Modifier.height(34.dp),
+                                    ) {
+                                        Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("播放全部 (${tracks.size})", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                }
+
                 itemsIndexed(tracks, key = { idx, t -> "${t.id}_$idx" }) { idx, track ->
                     TrackRow(
                         track = track,
@@ -216,17 +275,16 @@ private fun SongListSubTab(vm: MusicViewModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(MUSIC_SOURCES) { (id, name) ->
-                FilterChip(
+                ModernPillChip(
+                    label = name,
                     selected = source == id,
                     onClick = { vm.selectSongListSource(id) },
-                    label = { Text(name, fontSize = 13.sp) },
-                    shape = CircleShape,
                 )
             }
         }
 
         if (tags.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -236,7 +294,7 @@ private fun SongListSubTab(vm: MusicViewModel) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainer,
+                        else MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { vm.loadSongLists(source, "") },
@@ -244,6 +302,7 @@ private fun SongListSubTab(vm: MusicViewModel) {
                         Text(
                             text = "全部热门",
                             fontSize = 12.5.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                         )
@@ -254,7 +313,7 @@ private fun SongListSubTab(vm: MusicViewModel) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
                         color = if (selected) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceContainer,
+                        else MaterialTheme.colorScheme.surfaceContainerLow,
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { vm.loadSongLists(source, tag.id) },
@@ -262,6 +321,7 @@ private fun SongListSubTab(vm: MusicViewModel) {
                         Text(
                             text = tag.name,
                             fontSize = 12.5.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                         )
@@ -274,14 +334,14 @@ private fun SongListSubTab(vm: MusicViewModel) {
 
         if (loading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(strokeWidth = 2.5.dp)
             }
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(lists, key = { "${it.source}_${it.id}" }) { item ->
@@ -297,14 +357,14 @@ private fun SongListCard(item: SongListSummary, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             if (!item.cover_url.isNullOrBlank()) {
@@ -325,34 +385,73 @@ private fun SongListCard(item: SongListSummary, onClick: () -> Unit) {
                 )
             }
 
+            // Subtle bottom gradient scrim
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))
+                        )
+                    )
+            )
+
             if (!item.play_count.isNullOrBlank()) {
-                Box(
+                Row(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(8.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.55f))
+                        .background(Color.Black.copy(alpha = 0.52f))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Icon(
+                        Icons.Default.Headphones,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(11.dp),
+                    )
+                    Spacer(Modifier.width(3.dp))
                     Text(
                         text = item.play_count,
                         color = Color.White,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
                     )
                 }
             }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp)
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.24f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Default.PlayArrow,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(7.dp))
         Text(
             text = item.name,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             fontSize = 13.5.sp,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             lineHeight = 18.sp,
         )
         if (item.author.isNotBlank()) {
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = item.author,
                 maxLines = 1,
@@ -380,7 +479,6 @@ private fun SongListDetailView(
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
-        // Top navigation bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -396,36 +494,58 @@ private fun SongListDetailView(
                 modifier = Modifier.weight(1f),
             )
             if (tracks.isNotEmpty()) {
-                TextButton(onClick = { vm.saveOpenedSongListAsLocal() }) {
-                    Icon(Icons.Default.BookmarkAdd, null, modifier = Modifier.size(18.dp))
+                FilledTonalButton(
+                    onClick = { vm.saveOpenedSongListAsLocal() },
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.height(34.dp),
+                ) {
+                    Icon(Icons.Default.BookmarkAdd, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("收藏歌单")
+                    Text("收藏歌单", fontSize = 12.5.sp)
                 }
             }
         }
 
-        // Cover header card
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
+        // Blurred Hero Cover Header
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
+            if (!summary.cover_url.isNullOrBlank()) {
+                AsyncImage(
+                    model = summary.cover_url,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .blur(30.dp)
+                        .alpha(0.35f),
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(Color(0xBB0B0F14))
+            )
             Row(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AlbumArtwork(url = summary.cover_url, size = 86.dp, cornerRadius = 12.dp)
+                AlbumArtwork(url = summary.cover_url, size = 92.dp, cornerRadius = 14.dp)
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = summary.name,
+                        color = Color.White,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(5.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -435,7 +555,7 @@ private fun SongListDetailView(
                             Text(
                                 text = summary.author,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Color.White.copy(alpha = 0.72f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -445,12 +565,13 @@ private fun SongListDetailView(
                     if (tracks.isNotEmpty()) {
                         Button(
                             onClick = { vm.playAll(tracks) },
+                            shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                             modifier = Modifier.height(34.dp),
                         ) {
                             Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("播放全部 (${tracks.size})", fontSize = 13.sp)
+                            Text("播放全部 (${tracks.size})", fontSize = 12.5.sp)
                         }
                     }
                 }
@@ -459,11 +580,11 @@ private fun SongListDetailView(
 
         if (loading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(strokeWidth = 2.5.dp)
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 16.dp),
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 18.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 itemsIndexed(tracks, key = { idx, t -> "${t.id}_$idx" }) { idx, track ->

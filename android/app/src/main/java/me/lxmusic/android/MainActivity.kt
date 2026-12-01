@@ -100,30 +100,42 @@ fun LxMusicAndroidApp(
                     )
 
                     NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.98f),
                         tonalElevation = 0.dp,
+                        modifier = Modifier.height(68.dp),
                     ) {
+                        val navColors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.primary,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         NavigationBarItem(
                             selected = tab == 0,
                             onClick = { tab = 0 },
+                            colors = navColors,
                             icon = { Icon(Icons.Default.Explore, contentDescription = null) },
                             label = { Text("发现") },
                         )
                         NavigationBarItem(
                             selected = tab == 1,
                             onClick = { tab = 1 },
+                            colors = navColors,
                             icon = { Icon(Icons.Default.Search, contentDescription = null) },
                             label = { Text("搜索") },
                         )
                         NavigationBarItem(
                             selected = tab == 2,
                             onClick = { tab = 2 },
+                            colors = navColors,
                             icon = { Icon(Icons.Default.LibraryMusic, contentDescription = null) },
                             label = { Text("音乐库") },
                         )
                         NavigationBarItem(
                             selected = tab == 3,
                             onClick = { tab = 3 },
+                            colors = navColors,
                             icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                             label = { Text("设置") },
                         )
