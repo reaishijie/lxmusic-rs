@@ -1,0 +1,482 @@
+package me.lxmusic.android.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import me.lxmusic.android.*
+
+@Composable
+fun DiscoverScreen(
+    vm: MusicViewModel,
+    onTrackMore: (MusicTrack) -> Unit,
+) {
+    val openedSongList by vm.openedSongList.collectAsState()
+    if (openedSongList != null) {
+        SongListDetailView(vm = vm, summary = openedSongList!!, onTrackMore = onTrackMore)
+        return
+    }
+
+    var subTab by remember { mutableIntStateOf(0) } // 0: 排行榜, 1: 歌单广场
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+    ) {
+        // Header with segmented tabs
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("发现音乐", style = MaterialTheme.typography.headlineMedium)
+
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(3.dp),
+            ) {
+                listOf("排行榜", "歌单广场").forEachIndexed { idx, label ->
+                    val selected = subTab == idx
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                            .clickable { subTab = idx }
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (subTab == 0) {
+            LeaderboardSubTab(vm = vm, onTrackMore = onTrackMore)
+        } else {
+            SongListSubTab(vm = vm)
+        }
+    }
+}
+
+@Composable
+private fun LeaderboardSubTab(
+    vm: MusicViewModel,
+    onTrackMore: (MusicTrack) -> Unit,
+) {
+    val source by vm.leaderboardSource.collectAsState()
+    val boards by vm.leaderboardBoards.collectAsState()
+    val selectedBoardId by vm.selectedBoardId.collectAsState()
+    val tracks by vm.boardTracks.collectAsState()
+    val loading by vm.boardLoading.collectAsState()
+    val currentTrack by vm.currentTrack.collectAsState()
+    val lovedIds by vm.lovedIds.collectAsState()
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Source chips
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(MUSIC_SOURCES) { (id, name) ->
+                FilterChip(
+                    selected = source == id,
+                    onClick = { vm.selectLeaderboardSource(id) },
+                    label = { Text(name, fontSize = 13.sp) },
+                    shape = CircleShape,
+                )
+            }
+        }
+
+        // Board selector chips
+        if (boards.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(boards, key = { it.id }) { board ->
+                    val selected = board.id == selectedBoardId
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { vm.selectLeaderboardBoard(board) },
+                    ) {
+                        Text(
+                            text = board.name,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Play All Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = if (tracks.isNotEmpty()) "共 ${tracks.size} 首歌曲" else "",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (tracks.isNotEmpty()) {
+                FilledTonalButton(
+                    onClick = { vm.playAll(tracks) },
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.height(34.dp),
+                ) {
+                    Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("播放全部", fontSize = 13.sp)
+                }
+            }
+        }
+
+        if (loading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, bottom = 16.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                itemsIndexed(tracks, key = { idx, t -> "${t.id}_$idx" }) { idx, track ->
+                    TrackRow(
+                        track = track,
+                        index = idx + 1,
+                        isActive = currentTrack?.id == track.id,
+                        isLoved = lovedIds.contains(track.id),
+                        onClick = { vm.playTrack(track, tracks) },
+                        onMoreClick = { onTrackMore(track) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongListSubTab(vm: MusicViewModel) {
+    val source by vm.songListSource.collectAsState()
+    val tags by vm.songListTags.collectAsState()
+    val selectedTagId by vm.selectedTagId.collectAsState()
+    val lists by vm.songLists.collectAsState()
+    val loading by vm.songListLoading.collectAsState()
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(MUSIC_SOURCES) { (id, name) ->
+                FilterChip(
+                    selected = source == id,
+                    onClick = { vm.selectSongListSource(id) },
+                    label = { Text(name, fontSize = 13.sp) },
+                    shape = CircleShape,
+                )
+            }
+        }
+
+        if (tags.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item {
+                    val selected = selectedTagId.isEmpty()
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { vm.loadSongLists(source, "") },
+                    ) {
+                        Text(
+                            text = "全部热门",
+                            fontSize = 12.5.sp,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
+                    }
+                }
+                items(tags.take(18), key = { it.id }) { tag ->
+                    val selected = selectedTagId == tag.id
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { vm.loadSongLists(source, tag.id) },
+                    ) {
+                        Text(
+                            text = tag.name,
+                            fontSize = 12.5.sp,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        if (loading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(lists, key = { "${it.source}_${it.id}" }) { item ->
+                    SongListCard(item = item, onClick = { vm.openSongList(item) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongListCard(item: SongListSummary, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        ) {
+            if (!item.cover_url.isNullOrBlank()) {
+                AsyncImage(
+                    model = item.cover_url,
+                    contentDescription = item.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Icon(
+                    Icons.Default.Album,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .align(Alignment.Center),
+                )
+            }
+
+            if (!item.play_count.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = item.play_count,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = item.name,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 18.sp,
+        )
+        if (item.author.isNotBlank()) {
+            Text(
+                text = item.author,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SongListDetailView(
+    vm: MusicViewModel,
+    summary: SongListSummary,
+    onTrackMore: (MusicTrack) -> Unit,
+) {
+    val tracks by vm.openedSongListTracks.collectAsState()
+    val loading by vm.openedSongListLoading.collectAsState()
+    val currentTrack by vm.currentTrack.collectAsState()
+    val lovedIds by vm.lovedIds.collectAsState()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+    ) {
+        // Top navigation bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = { vm.closeSongList() }) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+            }
+            Text(
+                text = "歌单详情",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            if (tracks.isNotEmpty()) {
+                TextButton(onClick = { vm.saveOpenedSongListAsLocal() }) {
+                    Icon(Icons.Default.BookmarkAdd, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("收藏歌单")
+                }
+            }
+        }
+
+        // Cover header card
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AlbumArtwork(url = summary.cover_url, size = 86.dp, cornerRadius = 12.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = summary.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        SourceBadge(summary.source)
+                        if (summary.author.isNotBlank()) {
+                            Text(
+                                text = summary.author,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    if (tracks.isNotEmpty()) {
+                        Button(
+                            onClick = { vm.playAll(tracks) },
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                            modifier = Modifier.height(34.dp),
+                        ) {
+                            Icon(Icons.Default.PlayArrow, null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("播放全部 (${tracks.size})", fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (loading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 16.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                itemsIndexed(tracks, key = { idx, t -> "${t.id}_$idx" }) { idx, track ->
+                    TrackRow(
+                        track = track,
+                        index = idx + 1,
+                        isActive = currentTrack?.id == track.id,
+                        isLoved = lovedIds.contains(track.id),
+                        onClick = { vm.playTrack(track, tracks) },
+                        onMoreClick = { onTrackMore(track) },
+                    )
+                }
+            }
+        }
+    }
+}

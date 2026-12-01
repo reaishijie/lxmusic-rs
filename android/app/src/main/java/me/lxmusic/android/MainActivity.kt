@@ -2,273 +2,239 @@ package me.lxmusic.android
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import me.lxmusic.android.ui.*
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = Color(0xFF29B887),
-                    secondary = Color(0xFF1A8F6B),
-                )
+            val vm: MusicViewModel = viewModel()
+            val settings by vm.settings.collectAsState()
+            var appearanceMode by remember { mutableStateOf("dark") }
+
+            LxMusicTheme(
+                themeId = settings.theme_id,
+                appearanceMode = appearanceMode,
             ) {
-                LxMusicAndroidApp()
+                LxMusicAndroidApp(
+                    vm = vm,
+                    appearanceMode = appearanceMode,
+                    onChangeAppearanceMode = { appearanceMode = it },
+                )
             }
         }
     }
 }
 
 @Composable
-fun LxMusicAndroidApp(vm: MusicViewModel = viewModel()) {
+fun LxMusicAndroidApp(
+    vm: MusicViewModel,
+    appearanceMode: String,
+    onChangeAppearanceMode: (String) -> Unit,
+) {
     var tab by remember { mutableIntStateOf(0) }
-    val currentTrack by vm.currentTrack.collectAsState()
-    val isPlaying by vm.isPlaying.collectAsState()
-    val currentLyric by vm.currentLyric.collectAsState()
-    val toast by vm.toast.collectAsState()
+    var showNowPlaying by remember { mutableStateOf(false) }
+    var showQueueSheet by remember { mutableStateOf(false) }
+    var actionSheetTrack by remember { mutableStateOf<Pair<MusicTrack, String?>?>(null) }
+    var addToPlaylistTrack by remember { mutableStateOf<MusicTrack?>(null) }
 
-    Scaffold(
-        bottomBar = {
-            Column {
-                if (toast != null) {
-                    Surface(color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
-                        Text(
-                            text = toast ?: "",
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.bodySmall
+    val currentTrack by vm.currentTrack.collectAsState()
+    val currentArtwork by vm.currentArtwork.collectAsState()
+    val isPlaying by vm.isPlaying.collectAsState()
+    val isBuffering by vm.isBuffering.collectAsState()
+    val currentLyric by vm.currentLyric.collectAsState()
+    val positionMs by vm.positionMs.collectAsState()
+    val durationMs by vm.durationMs.collectAsState()
+    val queue by vm.queue.collectAsState()
+    val queueIndex by vm.queueIndex.collectAsState()
+    val playlists by vm.playlists.collectAsState()
+    val lovedIds by vm.lovedIds.collectAsState()
+    val toast by vm.toast.collectAsState()
+    val openedSongList by vm.openedSongList.collectAsState()
+
+    val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+
+    BackHandler(enabled = showNowPlaying) {
+        showNowPlaying = false
+    }
+    BackHandler(enabled = !showNowPlaying && tab == 0 && openedSongList != null) {
+        vm.closeSongList()
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                Column(modifier = Modifier.navigationBarsPadding()) {
+                    FloatingMiniPlayer(
+                        track = currentTrack,
+                        artworkUrl = currentArtwork,
+                        lyric = currentLyric,
+                        isPlaying = isPlaying,
+                        isBuffering = isBuffering,
+                        progress = progress,
+                        onOpenNowPlaying = { showNowPlaying = true },
+                        onTogglePlay = { vm.togglePlayPause() },
+                        onNext = { vm.playNext() },
+                        onOpenQueue = { showQueueSheet = true },
+                    )
+
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        tonalElevation = 0.dp,
+                    ) {
+                        NavigationBarItem(
+                            selected = tab == 0,
+                            onClick = { tab = 0 },
+                            icon = { Icon(Icons.Default.Explore, contentDescription = null) },
+                            label = { Text("发现") },
+                        )
+                        NavigationBarItem(
+                            selected = tab == 1,
+                            onClick = { tab = 1 },
+                            icon = { Icon(Icons.Default.Search, contentDescription = null) },
+                            label = { Text("搜索") },
+                        )
+                        NavigationBarItem(
+                            selected = tab == 2,
+                            onClick = { tab = 2 },
+                            icon = { Icon(Icons.Default.LibraryMusic, contentDescription = null) },
+                            label = { Text("音乐库") },
+                        )
+                        NavigationBarItem(
+                            selected = tab == 3,
+                            onClick = { tab = 3 },
+                            icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                            label = { Text("设置") },
                         )
                     }
                 }
-                // Mini Player Bar
-                Surface(tonalElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = currentTrack?.name ?: "LX Music Me",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = if (currentLyric.isNotEmpty()) currentLyric else (currentTrack?.singer ?: "选择歌曲开始播放"),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        IconButton(onClick = { vm.playPrevious() }) {
-                            Icon(Icons.Default.SkipPrevious, contentDescription = "上一首")
-                        }
-                        IconButton(onClick = { vm.togglePlayPause() }) {
-                            Icon(
-                                if (isPlaying) Icons.Default.PauseCircle else Icons.Default.PlayCircle,
-                                contentDescription = "播放/暂停",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        IconButton(onClick = { vm.playNext() }) {
-                            Icon(Icons.Default.SkipNext, contentDescription = "下一首")
-                        }
-                    }
-                }
-
-                NavigationBar {
-                    NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Icon(Icons.Default.Search, null) }, label = { Text("搜索") })
-                    NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Icon(Icons.Default.BarChart, null) }, label = { Text("榜单") })
-                    NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Icon(Icons.Default.QueueMusic, null) }, label = { Text("歌单") })
-                    NavigationBarItem(selected = tab == 3, onClick = { tab = 3 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("设置") })
+            },
+        ) { padding ->
+            Box(
+                modifier = Modifier
+                    .padding(padding)
+                    .fillMaxSize()
+            ) {
+                when (tab) {
+                    0 -> DiscoverScreen(
+                        vm = vm,
+                        onTrackMore = { track -> actionSheetTrack = track to null },
+                    )
+                    1 -> SearchScreen(
+                        vm = vm,
+                        onTrackMore = { track -> actionSheetTrack = track to null },
+                    )
+                    2 -> LibraryScreen(
+                        vm = vm,
+                        onTrackMore = { track, playlistId -> actionSheetTrack = track to playlistId },
+                    )
+                    3 -> SettingsScreen(
+                        vm = vm,
+                        appearanceMode = appearanceMode,
+                        onChangeAppearanceMode = onChangeAppearanceMode,
+                    )
                 }
             }
         }
-    ) { padding ->
-        Box(modifier = Modifier.padding(padding).fillMaxSize()) {
-            when (tab) {
-                0 -> SearchTab(vm)
-                1 -> LeaderboardTab(vm)
-                2 -> PlaylistTab(vm)
-                3 -> SettingsTab(vm)
-            }
-        }
-    }
-}
 
-@Composable
-private fun SearchTab(vm: MusicViewModel) {
-    var keyword by remember { mutableStateOf("") }
-    val tracks by vm.searchTracks.collectAsState()
-
-    Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = keyword,
-                onValueChange = { keyword = it },
-                placeholder = { Text("搜索歌曲、歌手...") },
-                singleLine = true,
-                modifier = Modifier.weight(1f)
+        // Full-Screen Immersive Now Playing Sheet
+        AnimatedVisibility(
+            visible = showNowPlaying && currentTrack != null,
+            enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+            exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+        ) {
+            NowPlayingScreen(
+                vm = vm,
+                onClose = { showNowPlaying = false },
+                onOpenQueue = { showQueueSheet = true },
+                onRequestAddToPlaylist = { addToPlaylistTrack = it },
             )
-            Button(onClick = { vm.search("all", keyword) }) { Text("搜索") }
         }
-        Spacer(Modifier.height(8.dp))
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(tracks) { idx, track ->
-                TrackListRow(idx + 1, track) { vm.playTrack(track, tracks) }
-            }
-        }
-    }
-}
 
-@Composable
-private fun LeaderboardTab(vm: MusicViewModel) {
-    val tracks by vm.boardTracks.collectAsState()
-    var src by remember { mutableStateOf("wy") }
-
-    Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("wy" to "网易", "tx" to "QQ", "kw" to "酷我", "kg" to "酷狗").forEach { (id, name) ->
-                FilterChip(
-                    selected = src == id,
-                    onClick = {
-                        src = id
-                        vm.loadLeaderboard(id)
-                    },
-                    label = { Text(name) }
+        // Floating Toast Banner
+        AnimatedVisibility(
+            visible = toast != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 12.dp, start = 20.dp, end = 20.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.inverseSurface,
+                shadowElevation = 6.dp,
+            ) {
+                Text(
+                    text = toast ?: "",
+                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(tracks) { idx, track ->
-                TrackListRow(idx + 1, track) { vm.playTrack(track, tracks) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlaylistTab(vm: MusicViewModel) {
-    val playlists by vm.playlists.collectAsState()
-    val tracks by vm.playlistTracks.collectAsState()
-    var selectedId by remember { mutableStateOf("default") }
-
-    Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            playlists.take(5).forEach { pl ->
-                FilterChip(
-                    selected = selectedId == pl.id,
-                    onClick = {
-                        selectedId = pl.id
-                        vm.loadPlaylistTracks(pl.id)
-                    },
-                    label = { Text("${pl.name} (${pl.track_count})") }
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            itemsIndexed(tracks) { idx, track ->
-                TrackListRow(idx + 1, track) { vm.playTrack(track, tracks) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsTab(vm: MusicViewModel) {
-    val ctx = LocalContext.current
-    val apis by vm.userApis.collectAsState()
-    var webdavUrl by remember { mutableStateOf("") }
-    var webdavUser by remember { mutableStateOf("") }
-    var webdavPass by remember { mutableStateOf("") }
-
-    val scriptPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri ?: return@rememberLauncherForActivityResult
-        ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { reader ->
-            vm.importUserApiScript(reader.readText())
-        }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Text("自定义音源 (LX Music v2)", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(6.dp))
-            Button(onClick = { scriptPicker.launch(arrayOf("*/*")) }) {
-                Text("导入本地 .js 音源脚本")
-            }
-        }
-        itemsIndexed(apis) { _, api ->
-            ListItem(
-                headlineContent = { Text(api.name) },
-                supportingContent = { Text("v${api.version} · ${api.description}") },
-                trailingContent = {
-                    if (api.enabled) {
-                        Text("已启用", color = MaterialTheme.colorScheme.primary)
-                    } else {
-                        TextButton(onClick = { vm.activateUserApi(api.id) }) { Text("启用") }
-                    }
-                }
-            )
-        }
-        item {
-            HorizontalDivider()
-            Spacer(Modifier.height(8.dp))
-            Text("WebDAV 全量备份与恢复", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(value = webdavUrl, onValueChange = { webdavUrl = it }, placeholder = { Text("https://.../backup.json") }, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(6.dp))
-            OutlinedTextField(value = webdavUser, onValueChange = { webdavUser = it }, placeholder = { Text("用户名") }, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(6.dp))
-            OutlinedTextField(value = webdavPass, onValueChange = { webdavPass = it }, placeholder = { Text("应用密码") }, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { vm.backupWebDav(webdavUrl, webdavUser, webdavPass) }) { Text("备份") }
-                OutlinedButton(onClick = { vm.restoreWebDav(webdavUrl, webdavUser, webdavPass) }) { Text("恢复") }
-            }
-        }
+    // Track Action Bottom Sheet
+    actionSheetTrack?.let { (track, playlistId) ->
+        TrackActionSheet(
+            track = track,
+            isLoved = lovedIds.contains(track.id),
+            removablePlaylistId = playlistId,
+            onDismiss = { actionSheetTrack = null },
+            onPlayNext = { vm.playNextInQueue(track) },
+            onToggleLove = { vm.toggleLove(track) },
+            onAddToPlaylist = { addToPlaylistTrack = track },
+            onDownload = { vm.startDownload(track) },
+            onRemoveFromPlaylist = if (playlistId != null) {
+                { vm.removeTrackFromPlaylist(playlistId, track.id) }
+            } else null,
+        )
     }
-}
 
-@Composable
-private fun TrackListRow(index: Int, track: MusicTrack, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(vertical = 10.dp, horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("$index", modifier = Modifier.width(32.dp), style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(track.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-            Text("${track.singer} · ${track.source.uppercase()}", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
-        }
-        Text(track.interval ?: "", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+    // Add To Playlist Dialog
+    addToPlaylistTrack?.let { track ->
+        AddToPlaylistDialog(
+            playlists = playlists,
+            onDismiss = { addToPlaylistTrack = null },
+            onSelect = { pl -> vm.addTrackToPlaylist(pl.id, track, pl.name) },
+            onCreateNew = { name -> vm.createPlaylist(name) },
+        )
+    }
+
+    // Play Queue Bottom Sheet
+    if (showQueueSheet) {
+        QueueBottomSheet(
+            queue = queue,
+            currentIndex = queueIndex,
+            onDismiss = { showQueueSheet = false },
+            onPlayAt = { idx ->
+                queue.getOrNull(idx)?.let { vm.playTrack(it, queue) }
+            },
+            onRemoveAt = { idx -> vm.removeFromQueue(idx) },
+            onClearAll = { vm.clearQueue() },
+        )
     }
 }
