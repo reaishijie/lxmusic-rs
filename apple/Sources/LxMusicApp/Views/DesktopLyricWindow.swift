@@ -251,6 +251,8 @@ public struct DesktopLyricWindowView: View {
                     .popover(isPresented: $showStylePopover) {
                         DesktopLyricStylePopover()
                             .environment(appState)
+                            .foregroundStyle(.primary)
+                            .buttonStyle(.automatic)
                             .frame(width: 280)
                     }
                     .help("样式设置（字体/颜色/透明度）")
