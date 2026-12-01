@@ -43,6 +43,7 @@ fun DiscoverScreen(
         return
     }
 
+    val s = LocalStrings.current
     var subTab by remember { mutableIntStateOf(0) } // 0: 排行榜, 1: 歌单广场
 
     Column(
@@ -58,7 +59,7 @@ fun DiscoverScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("发现", style = MaterialTheme.typography.headlineMedium)
+            Text(s.navDiscover, style = MaterialTheme.typography.headlineMedium)
 
             Row(
                 modifier = Modifier
@@ -66,7 +67,7 @@ fun DiscoverScreen(
                     .background(MaterialTheme.colorScheme.surfaceContainer)
                     .padding(3.dp),
             ) {
-                listOf("排行榜", "歌单广场").forEachIndexed { idx, label ->
+                listOf(s.charts, s.playlistsSquare).forEachIndexed { idx, label ->
                     val selected = subTab == idx
                     Box(
                         modifier = Modifier

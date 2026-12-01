@@ -31,15 +31,18 @@ class MainActivity : ComponentActivity() {
             val settings by vm.settings.collectAsState()
             var appearanceMode by remember { mutableStateOf("dark") }
 
-            LxMusicTheme(
-                themeId = settings.theme_id,
-                appearanceMode = appearanceMode,
-            ) {
-                LxMusicAndroidApp(
-                    vm = vm,
+            val strings = stringsForLanguage(settings.extra["app.language"])
+            CompositionLocalProvider(LocalStrings provides strings) {
+                LxMusicTheme(
+                    themeId = settings.theme_id,
                     appearanceMode = appearanceMode,
-                    onChangeAppearanceMode = { appearanceMode = it },
-                )
+                ) {
+                    LxMusicAndroidApp(
+                        vm = vm,
+                        appearanceMode = appearanceMode,
+                        onChangeAppearanceMode = { appearanceMode = it },
+                    )
+                }
             }
         }
     }
@@ -111,33 +114,34 @@ fun LxMusicAndroidApp(
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        val s = LocalStrings.current
                         NavigationBarItem(
                             selected = tab == 0,
                             onClick = { tab = 0 },
                             colors = navColors,
                             icon = { Icon(Icons.Default.Explore, contentDescription = null) },
-                            label = { Text("发现") },
+                            label = { Text(s.navDiscover) },
                         )
                         NavigationBarItem(
                             selected = tab == 1,
                             onClick = { tab = 1 },
                             colors = navColors,
                             icon = { Icon(Icons.Default.Search, contentDescription = null) },
-                            label = { Text("搜索") },
+                            label = { Text(s.navSearch) },
                         )
                         NavigationBarItem(
                             selected = tab == 2,
                             onClick = { tab = 2 },
                             colors = navColors,
                             icon = { Icon(Icons.Default.LibraryMusic, contentDescription = null) },
-                            label = { Text("音乐库") },
+                            label = { Text(s.navLibrary) },
                         )
                         NavigationBarItem(
                             selected = tab == 3,
                             onClick = { tab = 3 },
                             colors = navColors,
                             icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                            label = { Text("设置") },
+                            label = { Text(s.navSettings) },
                         )
                     }
                 }

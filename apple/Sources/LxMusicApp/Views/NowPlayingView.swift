@@ -158,7 +158,7 @@ public struct NowPlayingView: View {
                                 player.resetLyricOffset()
                             } label: {
                                 let sec = player.lyricOffsetMs / 1000.0
-                                Text(sec == 0 ? "歌词同步" : String(format: "偏移 %+.1fs", sec))
+                                Text(sec == 0 ? appState.strings.lyricSync : String(format: "%+.1fs", sec))
                                     .font(.caption2.monospacedDigit())
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 4)

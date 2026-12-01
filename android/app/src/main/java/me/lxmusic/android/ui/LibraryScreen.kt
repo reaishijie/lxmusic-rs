@@ -35,6 +35,7 @@ fun LibraryScreen(
     var showImportDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<Playlist?>(null) }
 
+    val s = LocalStrings.current
     val lovedIds by vm.lovedIds.collectAsState()
     val history by vm.playHistory.collectAsState()
     val downloads by vm.downloads.collectAsState()
@@ -52,7 +53,7 @@ fun LibraryScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("音乐库", style = MaterialTheme.typography.headlineMedium)
+            Text(s.navLibrary, style = MaterialTheme.typography.headlineMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(
                     onClick = { showImportDialog = true },
@@ -62,7 +63,7 @@ fun LibraryScreen(
                 ) {
                     Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("在线导入", fontSize = 12.5.sp)
+                    Text(s.onlineImport, fontSize = 12.5.sp)
                 }
                 FilledTonalButton(
                     onClick = { showCreateDialog = true },
@@ -72,12 +73,12 @@ fun LibraryScreen(
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("新建", fontSize = 12.5.sp)
+                    Text(s.newPlaylist, fontSize = 12.5.sp)
                 }
             }
         }
 
-        // Modern Quick Access Cards (我的收藏 / 最近播放 / 下载)
+        // Modern Quick Access Cards
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -85,8 +86,8 @@ fun LibraryScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             QuickAccessCard(
-                title = "我的收藏",
-                subtitle = "${lovedIds.size} 首",
+                title = s.myFavorites,
+                subtitle = "${lovedIds.size}",
                 icon = Icons.Default.Favorite,
                 gradient = listOf(Color(0xFF47162B), Color(0xFF8C214A)),
                 accent = Color(0xFFFF6B9D),
@@ -98,8 +99,8 @@ fun LibraryScreen(
                 modifier = Modifier.weight(1f),
             )
             QuickAccessCard(
-                title = "最近播放",
-                subtitle = "${history.size} 首",
+                title = s.recentPlays,
+                subtitle = "${history.size}",
                 icon = Icons.Default.History,
                 gradient = listOf(Color(0xFF102A3A), Color(0xFF184C6B)),
                 accent = Color(0xFF56C2FF),
@@ -111,8 +112,8 @@ fun LibraryScreen(
                 modifier = Modifier.weight(1f),
             )
             QuickAccessCard(
-                title = "下载管理",
-                subtitle = "${downloads.size} 项",
+                title = s.downloads,
+                subtitle = "${downloads.size}",
                 icon = Icons.Default.DownloadDone,
                 gradient = listOf(Color(0xFF123026), Color(0xFF1A5742)),
                 accent = Color(0xFF34D399),

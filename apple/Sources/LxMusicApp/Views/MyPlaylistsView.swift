@@ -15,11 +15,12 @@ public struct MyPlaylistsView: View {
     @State private var draggingTrackId: String?
 
     public var body: some View {
+        let s = appState.strings
         HStack(spacing: 0) {
             // Left Playlist Sidebar
             VStack(spacing: 0) {
                 HStack(spacing: 4) {
-                    Text("我的歌单")
+                    Text(s.navMyPlaylists)
                         .font(.headline)
                     Spacer()
                     Button {
@@ -33,7 +34,7 @@ public struct MyPlaylistsView: View {
                     }
                     .buttonStyle(.plain)
                     .pointingHandCursor()
-                    .help("从其他音乐平台在线导入歌单")
+                    .help(s.importOnlinePlaylist)
 
                     Button {
                         showNewPlaylistAlert = true
@@ -46,7 +47,7 @@ public struct MyPlaylistsView: View {
                     }
                     .buttonStyle(.plain)
                     .pointingHandCursor()
-                    .help("新建歌单")
+                    .help(s.newPlaylist)
                 }
                 .padding(.horizontal, 16)
                 .frame(height: 64)
@@ -99,7 +100,7 @@ public struct MyPlaylistsView: View {
                                 .frame(width: 14, height: 14)
                                 .frame(width: AppIconSize.sidebarBox, height: AppIconSize.sidebarBox)
                                 .foregroundStyle(.secondary)
-                            Text("最近播放")
+                            Text(s.recentPlays)
                             Spacer()
                             Text("\(appState.playHistory.count)")
                                 .font(.caption)
@@ -212,34 +213,34 @@ public struct MyPlaylistsView: View {
                 }
             }
         }
-        .navigationTitle("我的歌单")
-        .alert("新建歌单", isPresented: $showNewPlaylistAlert) {
-            TextField("歌单名称", text: $newPlaylistName)
-            Button("取消", role: .cancel) { newPlaylistName = "" }
-            Button("创建") {
+        .navigationTitle(s.navMyPlaylists)
+        .alert(s.newPlaylist, isPresented: $showNewPlaylistAlert) {
+            TextField(s.playlistName, text: $newPlaylistName)
+            Button(s.cancel, role: .cancel) { newPlaylistName = "" }
+            Button(s.create) {
                 appState.createPlaylist(name: newPlaylistName)
                 newPlaylistName = ""
             }
         }
         .sheet(isPresented: $showOnlineImportSheet) {
             VStack(alignment: .leading, spacing: 14) {
-                Text("在线导入歌单")
+                Text(s.importOnlinePlaylist)
                     .font(.title3.bold())
-                Text("直接粘贴网易云、QQ音乐、酷我、酷狗、咪咕的歌单链接、分享文案或纯歌单 ID，支持自动解析短链。")
+                Text(s.importOnlineDesc)
                     .font(.caption)
                     .foregroundStyle(.secondary)
 
                 HStack(spacing: 8) {
-                    Text("来源平台")
+                    Text(s.sourcePlatform)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     Picker("", selection: $importSourceHint) {
-                        Text("自动识别").tag("auto")
-                        Text("网易云音乐").tag("wy")
-                        Text("QQ音乐").tag("tx")
-                        Text("酷我音乐").tag("kw")
-                        Text("酷狗音乐").tag("kg")
-                        Text("咪咕音乐").tag("mg")
+                        Text(s.sourceAuto).tag("auto")
+                        Text(s.sourceWy).tag("wy")
+                        Text(s.sourceTx).tag("tx")
+                        Text(s.sourceKw).tag("kw")
+                        Text(s.sourceKg).tag("kg")
+                        Text(s.sourceMg).tag("mg")
                     }
                     .labelsHidden()
                     .frame(width: 140)
@@ -248,14 +249,14 @@ public struct MyPlaylistsView: View {
                 TextField(
                     "",
                     text: $importLinkOrId,
-                    prompt: Text("例如：https://music.163.com/#/playlist?id=... 或直接粘贴分享文案")
+                    prompt: Text(s.importOnlinePlaceholder)
                 )
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
 
                 HStack {
                     Spacer()
-                    Button("取消") {
+                    Button(s.cancel) {
                         showOnlineImportSheet = false
                     }
                     .disabled(isImportingOnline)
@@ -281,7 +282,7 @@ public struct MyPlaylistsView: View {
                                 .controlSize(.small)
                                 .padding(.horizontal, 10)
                         } else {
-                            Text("开始导入")
+                            Text(s.startImport)
                         }
                     }
                     .buttonStyle(.borderedProminent)

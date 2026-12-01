@@ -22,12 +22,13 @@ public struct DownloadsView: View {
     }
 
     public var body: some View {
+        let s = appState.strings
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("下载管理")
+                    Text(s.navDownloads)
                         .font(.title3.bold())
-                    Text("已下载 \(completedTasks.count) 首 · 自动写入封面与歌词标签，支持离线播放")
+                    Text("\(s.downloaded) \(completedTasks.count) · \(s.downloadsSubtitle)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -38,7 +39,7 @@ public struct DownloadsView: View {
                             playDownload(first)
                         }
                     } label: {
-                        Label("播放全部", systemImage: "play.fill")
+                        Label(s.playAll, systemImage: "play.fill")
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(appState.theme.accent)
@@ -47,7 +48,7 @@ public struct DownloadsView: View {
                 Button {
                     appState.reloadDownloads()
                 } label: {
-                    Label("刷新", systemImage: "arrow.clockwise")
+                    Label(s.refresh, systemImage: "arrow.clockwise")
                 }
                 .buttonStyle(.bordered)
                 .pointingHandCursor()
@@ -59,9 +60,9 @@ public struct DownloadsView: View {
             if appState.downloads.isEmpty {
                 Spacer()
                 ContentUnavailableView(
-                    "暂无下载任务",
+                    s.noDownloads,
                     systemImage: "arrow.down.circle",
-                    description: Text("在任意歌曲右侧菜单中选择「下载音质」即可开始下载")
+                    description: Text(s.noDownloadsHint)
                 )
                 Spacer()
             } else {

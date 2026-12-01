@@ -15,7 +15,7 @@ public struct SongListSquareView: View {
                             appState.loadSongListTags(for: src)
                             Task { await appState.loadSongListPage(page: 1) }
                         } label: {
-                            Text(src.displayName)
+                            Text(appState.strings.sourceDisplayName(src))
                                 .font(.subheadline.weight(appState.songListSource == src ? .semibold : .regular))
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 5)

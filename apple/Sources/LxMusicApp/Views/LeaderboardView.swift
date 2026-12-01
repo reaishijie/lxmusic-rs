@@ -14,7 +14,7 @@ public struct LeaderboardView: View {
                             Task { await appState.selectLeaderboard(first) }
                         }
                     } label: {
-                        Text(src.displayName)
+                        Text(appState.strings.sourceDisplayName(src))
                             .font(.subheadline.weight(appState.leaderboardSource == src ? .semibold : .regular))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)

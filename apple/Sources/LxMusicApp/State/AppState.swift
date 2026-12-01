@@ -36,9 +36,20 @@ public final class AppState {
     public var showQueueSheet: Bool = false
     public var isDesktopLyricOpen: Bool = false
 
-    // Settings & Theme
+    // Settings & Theme & Language
     public var settings: AppSettings
     public var theme: AppTheme { AppTheme.resolve(settings.theme_id) }
+    public var language: AppLanguage {
+        AppLanguage(rawValue: settings.extra["app.language"] ?? "") ?? .system
+    }
+    public var strings: AppStrings {
+        AppStrings.forLanguage(language)
+    }
+
+    public func setLanguage(_ lang: AppLanguage) {
+        settings.extra["app.language"] = lang.rawValue
+        saveSettings()
+    }
 
     // Playlists & Library
     public var playlists: [Playlist] = []

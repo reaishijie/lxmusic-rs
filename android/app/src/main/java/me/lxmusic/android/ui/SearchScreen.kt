@@ -48,18 +48,19 @@ fun SearchScreen(
         vm.search(q, source)
     }
 
+    val s = LocalStrings.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-            Text("搜索", style = MaterialTheme.typography.headlineMedium)
+            Text(s.navSearch, style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 value = keyword,
                 onValueChange = { keyword = it },
-                placeholder = { Text("搜索歌曲、歌手、专辑...") },
+                placeholder = { Text(s.searchPlaceholder) },
                 singleLine = true,
                 shape = CircleShape,
                 leadingIcon = {

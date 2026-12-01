@@ -97,6 +97,9 @@ fun SettingsScreen(
         }
     }
 
+    val s = LocalStrings.current
+    val currentLang = settings.extra["app.language"] ?: "system"
+
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -105,7 +108,30 @@ fun SettingsScreen(
             .statusBarsPadding(),
     ) {
         item {
-            Text("设置", style = MaterialTheme.typography.headlineMedium)
+            Text(s.settingsTitle, style = MaterialTheme.typography.headlineMedium)
+        }
+
+        // ==================== 0. Language ====================
+        item {
+            SettingsCard(
+                icon = Icons.Default.Language,
+                iconColor = Color(0xFF56C2FF),
+                title = s.languageSection,
+            ) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(LANGUAGE_OPTIONS) { (code, label) ->
+                        ModernPillChip(
+                            label = label,
+                            selected = currentLang == code,
+                            onClick = {
+                                vm.updateSettings {
+                                    it.copy(extra = it.extra + ("app.language" to code))
+                                }
+                            },
+                        )
+                    }
+                }
+            }
         }
 
         // ==================== 1. Appearance & Theme ====================
@@ -113,7 +139,7 @@ fun SettingsScreen(
             SettingsCard(
                 icon = Icons.Default.Palette,
                 iconColor = Color(0xFF9B7BFF),
-                title = "外观与主题",
+                title = s.appearanceSection,
             ) {
                 Text("配色主题", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(10.dp))
@@ -171,7 +197,7 @@ fun SettingsScreen(
             SettingsCard(
                 icon = Icons.Default.GraphicEq,
                 iconColor = Color(0xFF22C58B),
-                title = "音质与播放",
+                title = s.qualitySection,
             ) {
                 Text("优先音质", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
@@ -213,7 +239,7 @@ fun SettingsScreen(
             SettingsCard(
                 icon = Icons.Default.Extension,
                 iconColor = Color(0xFF3B9EFF),
-                title = "自定义音源 (LX Music v2)",
+                title = s.userApiSection,
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
@@ -305,7 +331,7 @@ fun SettingsScreen(
             SettingsCard(
                 icon = Icons.Default.Public,
                 iconColor = Color(0xFFFF8A4C),
-                title = "网络与代理",
+                title = s.proxySection,
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -370,7 +396,7 @@ fun SettingsScreen(
             SettingsCard(
                 icon = Icons.Default.CloudSync,
                 iconColor = Color(0xFFFF6B9D),
-                title = "全量备份与恢复",
+                title = s.backupSection,
             ) {
                 Text(
                     text = "包含全部歌单、收藏、自定义音源、历史记录与设置",
@@ -510,7 +536,7 @@ fun SettingsScreen(
             SettingsCard(
                 icon = Icons.Default.Sync,
                 iconColor = Color(0xFF34D399),
-                title = "数据同步与缓存",
+                title = s.syncCacheSection,
             ) {
                 OutlinedTextField(
                     value = syncUrl,

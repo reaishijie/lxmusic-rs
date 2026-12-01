@@ -19,13 +19,33 @@ public struct SettingsView: View {
 
     public var body: some View {
         @Bindable var state = appState
+        let s = appState.strings
 
         Form {
+            // Language Switcher
+            Section(s.languageSection) {
+                HStack(spacing: 10) {
+                    Text(s.languageLabel)
+                        .frame(width: 84, alignment: .leading)
+                        .foregroundStyle(.secondary)
+                    Picker("", selection: Binding<AppLanguage>(
+                        get: { appState.language },
+                        set: { appState.setLanguage($0) }
+                    )) {
+                        ForEach(AppLanguage.allCases) { lang in
+                            Text(lang.nativeDisplayName).tag(lang)
+                        }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                }
+            }
+
             // 0. Original LX Music Migration
             Section {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("从原版 LX Music 一键迁移")
+                        Text(s.legacyMigrationTitle)
                             .font(.headline)
                         if let dir = appState.detectedLegacyDir {
                             Text("已检测到原版数据目录：\(dir)")
@@ -294,10 +314,10 @@ public struct SettingsView: View {
             #endif
 
             // 3. Appearance & Theme
-            Section("外观与主题") {
+            Section(s.appearanceSection) {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("主题配色")
+                        Text(s.themeColor)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.secondary)
                         HStack(spacing: 12) {
@@ -382,15 +402,15 @@ public struct SettingsView: View {
             }
 
             // 4. Download Settings
-            Section("下载设置") {
+            Section(s.downloadSection) {
                 HStack(spacing: 10) {
-                    Text("下载目录")
+                    Text(s.downloadDir)
                         .frame(width: 84, alignment: .leading)
                         .foregroundStyle(.secondary)
-                    TextField("", text: $downloadDirText, prompt: Text("留空默认 ~/Music/LXMusicMe"))
+                    TextField("", text: $downloadDirText, prompt: Text(s.downloadDirPlaceholder))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
-                    Button("应用") {
+                    Button(s.apply) {
                         state.settings.download_dir = downloadDirText.trimmingCharacters(in: .whitespacesAndNewlines)
                         appState.saveSettings()
                         appState.showToast("下载目录已更新")
@@ -400,7 +420,7 @@ public struct SettingsView: View {
                 }
 
                 HStack(spacing: 10) {
-                    Text("命名模板")
+                    Text(s.fileNameTemplate)
                         .frame(width: 84, alignment: .leading)
                         .foregroundStyle(.secondary)
                     TextField("", text: $state.settings.file_name_template, prompt: Text("{singer} - {name}"))
@@ -409,21 +429,21 @@ public struct SettingsView: View {
                         .onSubmit { appState.saveSettings() }
                 }
 
-                Toggle("自动写入音频元数据标签（封面/标题/歌手/专辑）", isOn: $state.settings.write_metadata_tags)
+                Toggle(s.writeMetadataTags, isOn: $state.settings.write_metadata_tags)
                     .onChange(of: state.settings.write_metadata_tags) { _, _ in appState.saveSettings() }
 
-                Toggle("内嵌同步歌词到音频文件", isOn: $state.settings.embed_lyric_in_file)
+                Toggle(s.embedLyric, isOn: $state.settings.embed_lyric_in_file)
                     .onChange(of: state.settings.embed_lyric_in_file) { _, _ in appState.saveSettings() }
             }
 
             // 5. Network Proxy
-            Section("网络代理") {
+            Section(s.proxySection) {
                 let hasProxy = !(state.settings.proxy_url ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 HStack(spacing: 8) {
-                    Text("当前模式")
+                    Text(s.currentMode)
                         .frame(width: 84, alignment: .leading)
                         .foregroundStyle(.secondary)
-                    Text(hasProxy ? "已启用代理" : "直连模式")
+                    Text(hasProxy ? s.proxyEnabled : s.directMode)
                         .font(.caption.bold())
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
@@ -434,33 +454,33 @@ public struct SettingsView: View {
                 }
 
                 HStack(spacing: 10) {
-                    Text("代理地址")
+                    Text(s.proxyAddress)
                         .frame(width: 84, alignment: .leading)
                         .foregroundStyle(.secondary)
                     TextField(
                         "",
                         text: $proxyText,
-                        prompt: Text("留空直连，如 http://127.0.0.1:7890 或 socks5://127.0.0.1:7890")
+                        prompt: Text(s.proxyPlaceholder)
                     )
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
 
-                    Button("保存") {
+                    Button(s.save) {
                         let trimmed = proxyText.trimmingCharacters(in: .whitespacesAndNewlines)
                         state.settings.proxy_url = trimmed.isEmpty ? nil : trimmed
                         appState.saveSettings()
-                        appState.showToast(trimmed.isEmpty ? "已切换为直连模式" : "代理设置已保存并生效")
+                        appState.showToast(trimmed.isEmpty ? s.directMode : s.proxyEnabled)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(appState.theme.accent)
                     .pointingHandCursor()
 
                     if hasProxy {
-                        Button("清除(直连)") {
+                        Button(s.clearProxy) {
                             proxyText = ""
                             state.settings.proxy_url = nil
                             appState.saveSettings()
-                            appState.showToast("已清除代理，切换为直连模式")
+                            appState.showToast(s.directMode)
                         }
                         .buttonStyle(.bordered)
                         .pointingHandCursor()
@@ -469,14 +489,14 @@ public struct SettingsView: View {
             }
 
             // 5.5 Multi-Device LAN Sync
-            Section("多端同步（局域网 WebSocket）") {
+            Section(s.syncSection) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("作为服务端（供手机或其他电脑直连同步歌单）")
+                    Text(s.syncServerSub)
                         .font(.caption.bold())
                         .foregroundStyle(.secondary)
 
                     HStack(spacing: 10) {
-                        Text("监听端口")
+                        Text(s.listenPort)
                             .frame(width: 84, alignment: .leading)
                             .foregroundStyle(.secondary)
                         TextField("", text: $syncServerPortText, prompt: Text("9527"))
@@ -484,9 +504,9 @@ public struct SettingsView: View {
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 90)
 
-                        Text("连接码")
+                        Text(s.authCode)
                             .foregroundStyle(.secondary)
-                        TextField("", text: $syncServerAuthText, prompt: Text("自定义连接码"))
+                        TextField("", text: $syncServerAuthText, prompt: Text(s.authCode))
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 120)
@@ -494,13 +514,13 @@ public struct SettingsView: View {
                         Spacer()
 
                         if appState.syncServerAddress != nil {
-                            Button("停止服务", role: .destructive) {
+                            Button(s.stopSyncServer, role: .destructive) {
                                 appState.stopSyncServer()
                             }
                             .buttonStyle(.bordered)
                             .pointingHandCursor()
                         } else {
-                            Button("开启同步服务") {
+                            Button(s.startSyncServer) {
                                 let port = UInt16(syncServerPortText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 9527
                                 let code = syncServerAuthText.trimmingCharacters(in: .whitespacesAndNewlines)
                                 Task { await appState.startSyncServer(port: port, authCode: code) }
@@ -515,15 +535,15 @@ public struct SettingsView: View {
                         HStack(spacing: 10) {
                             Image(systemName: "dot.radiowaves.left.and.right")
                                 .foregroundStyle(appState.theme.accent)
-                            Text("服务运行中：\(addr)  ·  连接码：\(syncServerAuthText.isEmpty ? "无" : syncServerAuthText)")
+                            Text("\(addr)  ·  \(s.authCode): \(syncServerAuthText.isEmpty ? "-" : syncServerAuthText)")
                                 .font(.caption.monospaced())
                                 .textSelection(.enabled)
                             Spacer()
                             #if os(macOS)
-                            Button("复制地址") {
+                            Button(s.copyAddress) {
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString(addr, forType: .string)
-                                appState.showToast("已复制同步地址")
+                                appState.showToast(s.copyAddress)
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
@@ -539,24 +559,24 @@ public struct SettingsView: View {
                 Divider()
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("作为客户端（连接另一台已开启服务的设备）")
+                    Text(s.syncClientSub)
                         .font(.caption.bold())
                         .foregroundStyle(.secondary)
 
                     HStack(spacing: 10) {
-                        Text("服务器地址")
+                        Text(s.serverAddress)
                             .frame(width: 84, alignment: .leading)
                             .foregroundStyle(.secondary)
-                        TextField("", text: $syncUrlText, prompt: Text("例如 ws://192.168.1.5:9527"))
+                        TextField("", text: $syncUrlText, prompt: Text("ws://192.168.1.5:9527"))
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
 
-                        TextField("", text: $syncCodeText, prompt: Text("连接码"))
+                        TextField("", text: $syncCodeText, prompt: Text(s.authCode))
                             .labelsHidden()
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 110)
 
-                        Button("立即同步") {
+                        Button(s.syncNow) {
                             state.settings.sync_server_url = syncUrlText.trimmingCharacters(in: .whitespacesAndNewlines)
                             state.settings.sync_auth_code = syncCodeText.trimmingCharacters(in: .whitespacesAndNewlines)
                             appState.saveSettings()
@@ -572,15 +592,15 @@ public struct SettingsView: View {
             CloudBackupSectionView()
 
             // 7. Dislike Blacklist
-            Section("不喜欢黑名单 (\(appState.dislikeRules.count))") {
+            Section("\(s.dislikeSection) (\(appState.dislikeRules.count))") {
                 if appState.dislikeRules.isEmpty {
-                    Text("暂无黑名单规则").font(.caption).foregroundStyle(.secondary)
+                    Text(s.noDislikes).font(.caption).foregroundStyle(.secondary)
                 } else {
                     ForEach(appState.dislikeRules) { rule in
                         HStack {
                             Text([rule.name, rule.singer].compactMap { $0 }.joined(separator: " - "))
                             Spacer()
-                            Button("移除") {
+                            Button(s.remove) {
                                 appState.deleteDislike(rule.id)
                             }
                             .buttonStyle(.plain)
@@ -591,9 +611,9 @@ public struct SettingsView: View {
             }
 
             // 7. Data & Cache
-            Section("数据与缓存") {
+            Section(s.cacheSection) {
                 HStack {
-                    Button("清理歌词与链接缓存") {
+                    Button(s.clearCache) {
                         appState.clearCaches()
                     }
                     .buttonStyle(.bordered)
@@ -601,7 +621,7 @@ public struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .navigationTitle("设置")
+        .navigationTitle(s.navSettings)
         .onAppear {
             proxyText = appState.settings.proxy_url ?? ""
             syncUrlText = appState.settings.sync_server_url ?? ""

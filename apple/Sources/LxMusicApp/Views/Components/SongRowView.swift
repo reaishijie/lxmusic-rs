@@ -21,6 +21,7 @@ public struct SongRowView: View {
     }
 
     public var body: some View {
+        let s = appState.strings
         HStack(spacing: 12) {
             if let idx = index {
                 Group {
@@ -150,10 +151,10 @@ public struct SongRowView: View {
                     Button {
                         onPlay()
                     } label: {
-                        Label("立即播放", systemImage: "play.fill")
+                        Label(s.playNow, systemImage: "play.fill")
                     }
 
-                    Menu("添加到歌单") {
+                    Menu(s.addToPlaylist) {
                         ForEach(appState.playlists) { pl in
                             Button(pl.name) {
                                 appState.addTrack(track, toPlaylist: pl.id)
@@ -161,7 +162,7 @@ public struct SongRowView: View {
                         }
                     }
 
-                    Menu("下载音质") {
+                    Menu(s.downloadQuality) {
                         ForEach(Quality.allCases) { q in
                             Button(q.displayName) {
                                 appState.startDownload(track, quality: q)
@@ -174,7 +175,7 @@ public struct SongRowView: View {
                         Button {
                             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: filePath)])
                         } label: {
-                            Label("在访达中显示", systemImage: "folder")
+                            Label(s.revealInFinder, systemImage: "folder")
                         }
                     }
                     #endif
@@ -182,7 +183,7 @@ public struct SongRowView: View {
                     if let onRemove = onRemoveFromPlaylist {
                         Divider()
                         Button(role: .destructive, action: onRemove) {
-                            Label(customRemoveLabel ?? "从当前歌单移除", systemImage: "trash")
+                            Label(customRemoveLabel ?? s.removeFromPlaylist, systemImage: "trash")
                         }
                     }
 
@@ -190,7 +191,7 @@ public struct SongRowView: View {
                     Button(role: .destructive) {
                         appState.addDislike(track: track)
                     } label: {
-                        Label("不再推荐此歌曲", systemImage: "hand.raised.slash")
+                        Label(s.dislikeTrack, systemImage: "hand.raised.slash")
                     }
                 } label: {
                     Image(systemName: "ellipsis")

@@ -35,7 +35,7 @@ public struct ContentView: View {
                                             .fontWeight(.medium)
                                             .foregroundStyle(isSelected ? Color.white : Color.secondary)
                                             .frame(width: 20, height: 20, alignment: .center)
-                                        Text(tab.rawValue)
+                                        Text(tabTitle(tab, s: appState.strings))
                                             .font(.system(size: 13.5, weight: isSelected ? .semibold : .regular))
                                             .foregroundStyle(isSelected ? Color.white : Color.primary)
                                         Spacer()
@@ -72,7 +72,7 @@ public struct ContentView: View {
                             tabContent(tab)
                         }
                         .tabItem {
-                            Label(tab.rawValue, systemImage: tab.iconName)
+                            Label(tabTitle(tab, s: appState.strings), systemImage: tab.iconName)
                         }
                         .tag(tab)
                     }
@@ -112,6 +112,17 @@ public struct ContentView: View {
                 #if os(macOS)
                 .frame(minWidth: 820, minHeight: 560)
                 #endif
+        }
+    }
+
+    private func tabTitle(_ tab: SidebarTab, s: AppStrings) -> String {
+        switch tab {
+        case .search: return s.navSearch
+        case .leaderboard: return s.navLeaderboard
+        case .songList: return s.navSongList
+        case .myPlaylists: return s.navMyPlaylists
+        case .downloads: return s.navDownloads
+        case .settings: return s.navSettings
         }
     }
 

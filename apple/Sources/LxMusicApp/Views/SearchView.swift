@@ -14,6 +14,15 @@ public struct SearchView: View {
 
     public var body: some View {
         @Bindable var state = appState
+        let s = appState.strings
+        let sourceOptions: [(String, String)] = [
+            ("all", s.sourceAll),
+            ("wy", s.sourceWy),
+            ("tx", s.sourceTx),
+            ("kw", s.sourceKw),
+            ("kg", s.sourceKg),
+            ("mg", s.sourceMg),
+        ]
 
         VStack(spacing: 0) {
             // Search Header
@@ -22,7 +31,8 @@ public struct SearchView: View {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass")
                             .foregroundStyle(.secondary)
-                        TextField("搜索歌曲、歌手、专辑...", text: $state.searchKeyword)
+                        TextField("", text: $state.searchKeyword, prompt: Text(s.searchPlaceholder))
+                            .labelsHidden()
                             .textFieldStyle(.plain)
                             .onSubmit {
                                 Task { await appState.performSearch(page: 1) }
@@ -47,7 +57,7 @@ public struct SearchView: View {
                     .background(.quaternary.opacity(0.5))
                     .clipShape(RoundedRectangle(cornerRadius: 10))
 
-                    Button("搜索") {
+                    Button(s.searchAction) {
                         Task { await appState.performSearch(page: 1) }
                     }
                     .buttonStyle(.borderedProminent)
