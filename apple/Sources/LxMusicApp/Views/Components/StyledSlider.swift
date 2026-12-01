@@ -79,10 +79,8 @@ public struct StyledSlider: View {
                         onEditingChanged?(false)
                     }
             )
+            .pointingHandCursor()
             .onHover { hovering in
-                #if os(macOS)
-                if hovering { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
-                #endif
                 withAnimation(.easeInOut(duration: 0.14)) {
                     isHovering = hovering
                 }
