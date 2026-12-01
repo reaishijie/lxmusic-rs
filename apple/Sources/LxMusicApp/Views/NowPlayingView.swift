@@ -113,7 +113,9 @@ public struct NowPlayingView: View {
                                     .background(.white.opacity(0.14))
                                     .clipShape(Capsule())
                             }
+                            #if os(macOS)
                             .menuStyle(.borderlessButton)
+                            #endif
 
                             // Playback Rate
                             Menu {
@@ -130,7 +132,9 @@ public struct NowPlayingView: View {
                                     .background(.white.opacity(0.14))
                                     .clipShape(Capsule())
                             }
+                            #if os(macOS)
                             .menuStyle(.borderlessButton)
+                            #endif
                         }
                         .foregroundStyle(.white)
                     }

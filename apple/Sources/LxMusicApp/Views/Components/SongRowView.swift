@@ -182,7 +182,9 @@ public struct SongRowView: View {
                         .frame(width: 24, height: 24)
                         .contentShape(Rectangle())
                 }
+                #if os(macOS)
                 .menuStyle(.borderlessButton)
+                #endif
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .pointingHandCursor()

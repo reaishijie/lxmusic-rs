@@ -4,6 +4,8 @@ import MediaPlayer
 import Observation
 #if os(macOS)
 import AppKit
+#elseif os(iOS)
+import UIKit
 #endif
 
 private struct PlaybackSessionSnapshot: Codable {
@@ -76,6 +78,16 @@ public final class AudioPlayer {
         #if os(macOS)
         NotificationCenter.default.addObserver(
             forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.saveSessionState()
+            }
+        }
+        #elseif os(iOS)
+        NotificationCenter.default.addObserver(
+            forName: UIApplication.willResignActiveNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
