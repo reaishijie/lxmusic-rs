@@ -1,0 +1,4 @@
+-keep class uniffi.** { *; }
+-keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.** { *; }
+-keep class me.lxmusic.android.** { *; }

@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/lx-core",
     "crates/lx-ffi",
+    "crates/lx-win",
 ]
 
 [workspace.package]

@@ -1,0 +1,23 @@
+[package]
+name = "lx-win"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "lx-music-me"
+path = "src/main.rs"
+
+[dependencies]
+lx-core = { path = "../lx-core" }
+slint = "1.9"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
+rodio = { version = "0.20", default-features = false, features = ["symphonia-all"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rfd = "0.15"
+dirs = "6"
+
+[build-dependencies]
+slint-build = "1.9"

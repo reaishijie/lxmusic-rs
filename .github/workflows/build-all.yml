@@ -1,0 +1,77 @@
+name: Build All 4 Platforms (macOS, iOS, Windows, Android)
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+jobs:
+  build-apple:
+    name: Build macOS (.dmg) & iOS (.ipa)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,aarch64-apple-ios
+      - name: Build macOS DMG
+        run: ./scripts/build-macos.sh
+      - name: Build iOS IPA
+        run: ./scripts/build-ios-ipa.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lx-music-me-apple
+          path: |
+            dist/*.dmg
+            dist/*.ipa
+
+  build-windows:
+    name: Build Windows (.exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build Windows Rust + Slint Release Binary
+        run: cargo build -p lx-win --release
+      - name: Package Windows Artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target/release/lx-music-me.exe dist/LX-Music-Me-1.0.0-windows-x64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lx-music-me-windows
+          path: dist/LX-Music-Me-1.0.0-windows-x64.exe
+
+  build-android:
+    name: Build Android (.apk)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk
+      - name: Build Rust .so for Android arm64-v8a & generate Kotlin UniFFI bindings
+        run: |
+          cargo build -p lx-ffi --release
+          cargo run -p lx-ffi --bin uniffi-bindgen -- generate \
+            --library target/release/liblx_ffi.so \
+            --language kotlin \
+            --out-dir android/app/src/main/java
+          cargo ndk -t arm64-v8a -o android/app/src/main/jniLibs build -p lx-ffi --release
+      - name: Build Android Release APK
+        working-directory: android
+        run: |
+          gradle wrapper --gradle-version 8.11.1
+          ./gradlew assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lx-music-me-android
+          path: android/app/build/outputs/apk/release/*.apk

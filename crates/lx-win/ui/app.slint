@@ -1,0 +1,537 @@
+import { Button, LineEdit, ListView, Slider, VerticalBox, HorizontalBox, StandardButton } from "std-widgets.slint";
+
+export struct TrackItem {
+    id: string,
+    name: string,
+    singer: string,
+    album: string,
+    source: string,
+    interval: string,
+    loved: bool,
+}
+
+export struct PlaylistItem {
+    id: string,
+    name: string,
+    count: int,
+}
+
+export struct UserApiItem {
+    id: string,
+    name: string,
+    version: string,
+    enabled: bool,
+}
+
+export component MainWindow inherits Window {
+    title: "LX Music Me";
+    preferred-width: 1080px;
+    preferred-height: 700px;
+    min-width: 860px;
+    min-height: 560px;
+    background: #14171a;
+
+    in-out property <int> active-tab: 0; // 0:Search, 1:Leaderboard, 2:Playlists, 3:Settings
+    in-out property <color> accent-color: #29b887;
+
+    // Search
+    in-out property <string> search-keyword: "";
+    in-out property <string> search-source: "all";
+    in-out property <[TrackItem]> search-tracks: [];
+    in-out property <bool> is-searching: false;
+
+    // Leaderboard
+    in-out property <string> board-source: "wy";
+    in-out property <[TrackItem]> board-tracks: [];
+
+    // Playlists
+    in-out property <[PlaylistItem]> playlists: [];
+    in-out property <string> selected-playlist-id: "default";
+    in-out property <[TrackItem]> playlist-tracks: [];
+
+    // Settings & User APIs & Backup
+    in-out property <[UserApiItem]> user-apis: [];
+    in-out property <string> webdav-url: "";
+    in-out property <string> webdav-user: "";
+    in-out property <string> webdav-pass: "";
+    in-out property <string> status-toast: "";
+
+    // Player State
+    in-out property <string> current-track-name: "未在播放";
+    in-out property <string> current-track-singer: "选择一首歌曲开始播放";
+    in-out property <string> current-lyric: "";
+    in-out property <bool> is-playing: false;
+    in-out property <float> progress: 0.0;
+    in-out property <float> volume: 0.85;
+    in-out property <string> time-display: "00:00 / 00:00";
+
+    callback do-search(string, string);
+    callback load-board(string);
+    callback select-playlist(string);
+    callback play-search-track(int);
+    callback play-board-track(int);
+    callback play-playlist-track(int);
+    callback toggle-love(string);
+    callback toggle-play-pause();
+    callback play-next();
+    callback play-prev();
+    callback set-volume(float);
+    callback import-user-api-file();
+    callback activate-user-api(string);
+    callback backup-local();
+    callback restore-local();
+    callback backup-webdav(string, string, string);
+    callback restore-webdav(string, string, string);
+    callback select-theme(color);
+
+    VerticalLayout {
+        spacing: 0px;
+
+        // Toast Banner
+        if status-toast != "" : Rectangle {
+            height: 30px;
+            background: accent-color.with-alpha(0.22);
+            Text {
+                text: status-toast;
+                color: #ffffff;
+                font-size: 12px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        // Main Split: Sidebar + Detail
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 0px;
+
+            // Left Sidebar
+            Rectangle {
+                width: 196px;
+                background: #1a1e22;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 6px;
+
+                    Text {
+                        text: "LX Music Me";
+                        color: accent-color;
+                        font-size: 17px;
+                        font-weight: 700;
+                        height: 36px;
+                        vertical-alignment: center;
+                    }
+
+                    for nav[idx] in ["搜索音乐", "排行榜", "我的歌单", "设置与备份"] : Rectangle {
+                        height: 36px;
+                        border-radius: 8px;
+                        background: active-tab == idx ? accent-color : transparent;
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                active-tab = idx;
+                                if idx == 1 && board-tracks.length == 0 {
+                                    load-board(board-source);
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            Text {
+                                text: nav;
+                                color: active-tab == idx ? #ffffff : #c6ccd2;
+                                font-size: 13.5px;
+                                font-weight: active-tab == idx ? 600 : 400;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+
+            // Vertical Divider
+            Rectangle {
+                width: 1px;
+                background: #2a3036;
+            }
+
+            // Right Detail Area
+            Rectangle {
+                horizontal-stretch: 1;
+                background: #14171a;
+
+                // Tab 0: Search
+                if active-tab == 0 : VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        LineEdit {
+                            horizontal-stretch: 1;
+                            placeholder-text: "搜索歌曲、歌手、专辑...";
+                            text <=> search-keyword;
+                            accepted => { do-search(search-source, search-keyword); }
+                        }
+                        Button {
+                            text: is-searching ? "搜索中..." : "搜索";
+                            primary: true;
+                            clicked => { do-search(search-source, search-keyword); }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        for src in [
+                            { id: "all", label: "聚合" },
+                            { id: "wy", label: "网易云" },
+                            { id: "tx", label: "QQ音乐" },
+                            { id: "kw", label: "酷我" },
+                            { id: "kg", label: "酷狗" },
+                            { id: "mg", label: "咪咕" },
+                        ] : Rectangle {
+                            height: 28px;
+                            width: 68px;
+                            border-radius: 14px;
+                            background: search-source == src.id ? accent-color : #23282e;
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    search-source = src.id;
+                                    if search-keyword != "" { do-search(search-source, search-keyword); }
+                                }
+                            }
+                            Text {
+                                text: src.label;
+                                color: #ffffff;
+                                font-size: 12px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+
+                    ListView {
+                        vertical-stretch: 1;
+                        for track[idx] in search-tracks : Rectangle {
+                            height: 46px;
+                            border-radius: 6px;
+                            background: mod(idx, 2) == 0 ? #181c20 : transparent;
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 10px;
+
+                                Text {
+                                    text: idx + 1;
+                                    width: 28px;
+                                    color: #7d8590;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    Text {
+                                        text: track.name;
+                                        color: #f0f4f8;
+                                        font-size: 13.5px;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: track.singer + " · " + track.album;
+                                        color: #8b949e;
+                                        font-size: 11.5px;
+                                        overflow: elide;
+                                    }
+                                }
+                                Text {
+                                    text: track.source;
+                                    width: 36px;
+                                    color: accent-color;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: track.interval;
+                                    width: 48px;
+                                    color: #8b949e;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                }
+                                Button {
+                                    text: "▶";
+                                    width: 34px;
+                                    clicked => { play-search-track(idx); }
+                                }
+                                Button {
+                                    text: track.loved ? "♥" : "♡";
+                                    width: 34px;
+                                    clicked => { toggle-love(track.id); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Tab 1: Leaderboard
+                if active-tab == 1 : VerticalLayout {
+                    padding: 16px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        for src in [
+                            { id: "wy", label: "网易云热歌" },
+                            { id: "tx", label: "QQ热歌" },
+                            { id: "kw", label: "酷我热歌" },
+                            { id: "kg", label: "酷狗TOP500" },
+                            { id: "mg", label: "咪咕热歌" },
+                        ] : Rectangle {
+                            height: 30px;
+                            width: 96px;
+                            border-radius: 15px;
+                            background: board-source == src.id ? accent-color : #23282e;
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    board-source = src.id;
+                                    load-board(src.id);
+                                }
+                            }
+                            Text {
+                                text: src.label;
+                                color: #ffffff;
+                                font-size: 12px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+
+                    ListView {
+                        vertical-stretch: 1;
+                        for track[idx] in board-tracks : Rectangle {
+                            height: 46px;
+                            border-radius: 6px;
+                            background: mod(idx, 2) == 0 ? #181c20 : transparent;
+
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 10px;
+                                Text { text: idx + 1; width: 28px; color: #7d8590; font-size: 12px; vertical-alignment: center; }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    Text { text: track.name; color: #f0f4f8; font-size: 13.5px; overflow: elide; }
+                                    Text { text: track.singer; color: #8b949e; font-size: 11.5px; overflow: elide; }
+                                }
+                                Text { text: track.interval; width: 48px; color: #8b949e; font-size: 12px; vertical-alignment: center; }
+                                Button { text: "▶"; width: 34px; clicked => { play-board-track(idx); } }
+                            }
+                        }
+                    }
+                }
+
+                // Tab 2: My Playlists
+                if active-tab == 2 : HorizontalLayout {
+                    spacing: 0px;
+                    Rectangle {
+                        width: 190px;
+                        background: #171b1f;
+                        ListView {
+                            for pl in playlists : Rectangle {
+                                height: 38px;
+                                background: selected-playlist-id == pl.id ? accent-color.with-alpha(0.22) : transparent;
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        selected-playlist-id = pl.id;
+                                        select-playlist(pl.id);
+                                    }
+                                }
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 10px;
+                                    Text { text: pl.name; color: #e6edf3; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                                    Text { text: pl.count; color: #8b949e; font-size: 11.5px; vertical-alignment: center; }
+                                }
+                            }
+                        }
+                    }
+                    Rectangle { width: 1px; background: #2a3036; }
+                    ListView {
+                        horizontal-stretch: 1;
+                        for track[idx] in playlist-tracks : Rectangle {
+                            height: 46px;
+                            background: mod(idx, 2) == 0 ? #181c20 : transparent;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 10px;
+                                Text { text: idx + 1; width: 28px; color: #7d8590; font-size: 12px; vertical-alignment: center; }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    Text { text: track.name; color: #f0f4f8; font-size: 13.5px; overflow: elide; }
+                                    Text { text: track.singer; color: #8b949e; font-size: 11.5px; overflow: elide; }
+                                }
+                                Button { text: "▶"; width: 34px; clicked => { play-playlist-track(idx); } }
+                            }
+                        }
+                    }
+                }
+
+                // Tab 3: Settings & Backup
+                if active-tab == 3 : VerticalLayout {
+                    padding: 20px;
+                    spacing: 16px;
+
+                    // Custom User APIs
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text { text: "自定义音源脚本（兼容 LX Music v2）"; color: #f0f4f8; font-size: 15px; font-weight: 600; vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; }
+                        Button { text: "导入 .js 音源脚本"; primary: true; clicked => { import-user-api-file(); } }
+                    }
+
+                    for api in user-apis : Rectangle {
+                        height: 40px;
+                        border-radius: 8px;
+                        background: #1d2228;
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 10px;
+                            Text { text: (api.enabled ? "● " : "○ ") + api.name + "  v" + api.version; color: api.enabled ? accent-color : #c9d1d9; vertical-alignment: center; horizontal-stretch: 1; }
+                            if !api.enabled : Button { text: "启用"; clicked => { activate-user-api(api.id); } }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: #2a3036; }
+
+                    // Theme Swatches
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text { text: "主题配色"; color: #f0f4f8; font-size: 14px; vertical-alignment: center; }
+                        for c in [#29b887, #338ff5, #9466f2, #f06b99, #f2a333] : Rectangle {
+                            width: 26px;
+                            height: 26px;
+                            border-radius: 13px;
+                            background: c;
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    accent-color = c;
+                                    select-theme(c);
+                                }
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+
+                    Rectangle { height: 1px; background: #2a3036; }
+
+                    // Full Backup & Restore (Local + WebDAV)
+                    Text { text: "全量配置备份与恢复（本地 / WebDAV）"; color: #f0f4f8; font-size: 15px; font-weight: 600; }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Button { text: "导出本地备份 (.json)"; clicked => { backup-local(); } }
+                        Button { text: "从本地备份恢复"; clicked => { restore-local(); } }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        LineEdit { horizontal-stretch: 2; placeholder-text: "WebDAV 文件地址 (https://.../backup.json)"; text <=> webdav-url; }
+                        LineEdit { horizontal-stretch: 1; placeholder-text: "用户名"; text <=> webdav-user; }
+                        LineEdit { horizontal-stretch: 1; placeholder-text: "应用密码"; input-type: password; text <=> webdav-pass; }
+                    }
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Button { text: "备份到 WebDAV"; primary: true; clicked => { backup-webdav(webdav-url, webdav-user, webdav-pass); } }
+                        Button { text: "从 WebDAV 恢复"; clicked => { restore-webdav(webdav-url, webdav-user, webdav-pass); } }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+        }
+
+        // Bottom Divider
+        Rectangle { height: 1px; background: #2a3036; }
+
+        // Bottom Player Bar
+        Rectangle {
+            height: 70px;
+            background: #1a1e22;
+
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 16px;
+
+                VerticalLayout {
+                    width: 240px;
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: current-track-name; color: #ffffff; font-size: 13.5px; font-weight: 600; overflow: elide; }
+                    Text {
+                        text: current-lyric != "" ? current-lyric : current-track-singer;
+                        color: current-lyric != "" ? accent-color : #8b949e;
+                        font-size: 11.5px;
+                        overflow: elide;
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: center;
+                    Button { text: "⏮"; width: 38px; clicked => { play-prev(); } }
+                    Button { text: is-playing ? "⏸" : "▶"; width: 46px; primary: true; clicked => { toggle-play-pause(); } }
+                    Button { text: "⏭"; width: 38px; clicked => { play-next(); } }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 4px;
+                    Slider {
+                        minimum: 0.0;
+                        maximum: 1.0;
+                        value: progress;
+                    }
+                    Text {
+                        text: time-display;
+                        color: #8b949e;
+                        font-size: 11px;
+                        horizontal-alignment: right;
+                    }
+                }
+
+                HorizontalLayout {
+                    width: 120px;
+                    alignment: center;
+                    spacing: 6px;
+                    Text { text: "🔊"; vertical-alignment: center; }
+                    Slider {
+                        minimum: 0.0;
+                        maximum: 1.0;
+                        value <=> volume;
+                        changed(v) => { set-volume(v); }
+                    }
+                }
+            }
+        }
+    }
+}
