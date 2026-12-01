@@ -113,7 +113,11 @@ public struct SongRowView: View {
             // Quick Actions (unified icon sizing, no overlap on macOS Menu)
             HStack(spacing: 10) {
                 Button {
-                    onPlay()
+                    if isCurrent {
+                        appState.player.togglePlayPause()
+                    } else {
+                        onPlay()
+                    }
                 } label: {
                     Image(systemName: isCurrent && appState.player.isPlaying ? "pause.fill" : "play.fill")
                         .resizable()
@@ -125,7 +129,7 @@ public struct SongRowView: View {
                 }
                 .buttonStyle(.plain)
                 .pointingHandCursor()
-                .help("播放")
+                .help(isCurrent && appState.player.isPlaying ? "暂停" : "播放")
 
                 Button {
                     appState.toggleLove(track)
@@ -212,11 +216,19 @@ public struct SongRowView: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) {
-            onPlay()
+            if isCurrent {
+                appState.player.togglePlayPause()
+            } else {
+                onPlay()
+            }
         }
         #if os(iOS)
         .onTapGesture {
-            onPlay()
+            if isCurrent {
+                appState.player.togglePlayPause()
+            } else {
+                onPlay()
+            }
         }
         #endif
     }
