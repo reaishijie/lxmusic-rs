@@ -2,3 +2,6 @@
 -keep class com.sun.jna.** { *; }
 -keep class * implements com.sun.jna.** { *; }
 -keep class me.lxmusic.android.** { *; }
+-dontwarn com.sun.jna.**
+-dontwarn uniffi.**
+-dontwarn java.awt.**
