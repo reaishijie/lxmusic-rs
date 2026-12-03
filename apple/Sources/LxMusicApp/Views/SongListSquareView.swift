@@ -9,6 +9,59 @@ public struct SongListSquareView: View {
         VStack(spacing: 0) {
             // Controls
             VStack(spacing: 10) {
+                #if os(iOS)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(MusicSource.onlineSources) { src in
+                            Button {
+                                appState.loadSongListTags(for: src)
+                                Task { await appState.loadSongListPage(page: 1) }
+                            } label: {
+                                Text(appState.strings.sourceDisplayName(src))
+                                    .font(.subheadline.weight(appState.songListSource == src ? .semibold : .regular))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 5)
+                                    .background(appState.songListSource == src ? appState.theme.accent : Color.secondary.opacity(0.12))
+                                    .foregroundStyle(appState.songListSource == src ? .white : .primary)
+                                    .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                HStack(spacing: 8) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(appState.songListTags) { tag in
+                                Button {
+                                    state.selectedTagId = tag.id
+                                    Task { await appState.loadSongListPage(page: 1) }
+                                } label: {
+                                    Text(tag.name)
+                                        .font(.caption.weight(state.selectedTagId == tag.id ? .semibold : .regular))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 4)
+                                        .background(state.selectedTagId == tag.id ? appState.theme.accent.opacity(0.2) : Color.secondary.opacity(0.1))
+                                        .foregroundStyle(state.selectedTagId == tag.id ? appState.theme.accent : .primary)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+
+                    Picker("排序", selection: $state.songListSort) {
+                        Text("最热").tag("hot")
+                        Text("最新").tag("new")
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(width: 96)
+                    .onChange(of: state.songListSort) { _, _ in
+                        Task { await appState.loadSongListPage(page: 1) }
+                    }
+                }
+                #else
                 HStack(spacing: 8) {
                     ForEach(MusicSource.onlineSources) { src in
                         Button {
@@ -59,8 +112,14 @@ public struct SongListSquareView: View {
                         }
                     }
                 }
+                #endif
             }
+            #if os(iOS)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            #else
             .padding()
+            #endif
 
             Divider()
 
@@ -70,7 +129,12 @@ public struct SongListSquareView: View {
                 Spacer()
             } else {
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 155, maximum: 200), spacing: 16)], spacing: 18) {
+                    #if os(iOS)
+                    let gridColumns = [GridItem(.adaptive(minimum: 148, maximum: 190), spacing: 12)]
+                    #else
+                    let gridColumns = [GridItem(.adaptive(minimum: 155, maximum: 200), spacing: 16)]
+                    #endif
+                    LazyVGrid(columns: gridColumns, spacing: 14) {
                         ForEach(appState.songLists) { item in
                             Button {
                                 Task { await appState.openSongListDetail(item) }
@@ -125,7 +189,10 @@ public struct SongListSquareView: View {
                 }
             }
         }
-        .navigationTitle("歌单广场")
+        .navigationTitle(appState.strings.navSongList)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
         .sheet(item: Binding(
             get: { appState.activeSongListDetail.map { SongListDetailWrapper(detail: $0) } },
             set: { if $0 == nil { appState.activeSongListDetail = nil } }

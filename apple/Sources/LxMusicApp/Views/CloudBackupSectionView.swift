@@ -484,6 +484,15 @@ private struct BackupFieldRow<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
+        #if os(iOS)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            content()
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        #else
         HStack(alignment: .center, spacing: 12) {
             Text(label)
                 .font(.subheadline)
@@ -492,6 +501,7 @@ private struct BackupFieldRow<Content: View>: View {
             content()
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+        #endif
     }
 }
 

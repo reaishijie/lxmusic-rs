@@ -34,6 +34,7 @@ public final class AppState {
     public var selectedTab: SidebarTab = .search
     public var showNowPlaying: Bool = false
     public var showQueueSheet: Bool = false
+    public var showSleepTimerSheet: Bool = false
     public var isDesktopLyricOpen: Bool = false
 
     // Settings & Theme & Language
@@ -168,6 +169,11 @@ public final class AppState {
                 try? self.engine.recordPlay(trackJson: json)
             }
             self.reloadPlayHistory()
+        }
+
+        player.onSleepTimerTriggered = { [weak self] in
+            guard let self else { return }
+            self.showToast(self.strings.sleepTimerTriggeredToast)
         }
     }
 

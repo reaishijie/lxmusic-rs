@@ -22,7 +22,12 @@ public struct SongRowView: View {
 
     public var body: some View {
         let s = appState.strings
-        HStack(spacing: 12) {
+        #if os(iOS)
+        let rowSpacing: CGFloat = 8
+        #else
+        let rowSpacing: CGFloat = 12
+        #endif
+        HStack(spacing: rowSpacing) {
             if let idx = index {
                 Group {
                     if isCurrent && appState.player.isPlaying {
@@ -35,7 +40,11 @@ public struct SongRowView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                #if os(iOS)
+                .frame(width: 22, alignment: .center)
+                #else
                 .frame(width: 28, alignment: .center)
+                #endif
             }
 
             // Cover Thumbnail
@@ -101,8 +110,9 @@ public struct SongRowView: View {
                 }
             }
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 4)
 
+            #if os(macOS)
             // Duration
             if let interval = track.interval {
                 Text(interval)
@@ -110,9 +120,11 @@ public struct SongRowView: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 44, alignment: .trailing)
             }
+            #endif
 
             // Quick Actions (unified icon sizing, no overlap on macOS Menu)
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                #if os(macOS)
                 Button {
                     if isCurrent {
                         appState.player.togglePlayPause()
@@ -131,6 +143,7 @@ public struct SongRowView: View {
                 .buttonStyle(.plain)
                 .pointingHandCursor()
                 .help(isCurrent && appState.player.isPlaying ? "暂停" : "播放")
+                #endif
 
                 Button {
                     appState.toggleLove(track)

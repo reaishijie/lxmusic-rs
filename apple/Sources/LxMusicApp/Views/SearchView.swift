@@ -193,7 +193,10 @@ public struct SearchView: View {
                 .listStyle(.plain)
             }
         }
-        .navigationTitle("搜索")
+        .navigationTitle(s.navSearch)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
     }
 }
 

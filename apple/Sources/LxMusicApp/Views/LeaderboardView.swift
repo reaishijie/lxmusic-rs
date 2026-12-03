@@ -6,31 +6,65 @@ public struct LeaderboardView: View {
     public var body: some View {
         VStack(spacing: 0) {
             // Platform selector
-            HStack(spacing: 8) {
-                ForEach(MusicSource.onlineSources) { src in
-                    Button {
-                        appState.loadLeaderboardBoards(for: src)
-                        if let first = appState.leaderboardBoards.first {
-                            Task { await appState.selectLeaderboard(first) }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(MusicSource.onlineSources) { src in
+                        Button {
+                            appState.loadLeaderboardBoards(for: src)
+                            if let first = appState.leaderboardBoards.first {
+                                Task { await appState.selectLeaderboard(first) }
+                            }
+                        } label: {
+                            Text(appState.strings.sourceDisplayName(src))
+                                .font(.subheadline.weight(appState.leaderboardSource == src ? .semibold : .regular))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(appState.leaderboardSource == src ? appState.theme.accent : Color.secondary.opacity(0.12))
+                                .foregroundStyle(appState.leaderboardSource == src ? .white : .primary)
+                                .clipShape(Capsule())
                         }
-                    } label: {
-                        Text(appState.strings.sourceDisplayName(src))
-                            .font(.subheadline.weight(appState.leaderboardSource == src ? .semibold : .regular))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(appState.leaderboardSource == src ? appState.theme.accent : Color.secondary.opacity(0.12))
-                            .foregroundStyle(appState.leaderboardSource == src ? .white : .primary)
-                            .clipShape(Capsule())
+                        .buttonStyle(.plain)
+                        .pointingHandCursor()
                     }
-                    .buttonStyle(.plain)
-                    .pointingHandCursor()
                 }
-                Spacer()
             }
+            #if os(iOS)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            #else
             .padding()
+            #endif
 
             Divider()
 
+            #if os(iOS)
+            // Compact iOS layout: horizontal board selector + full-width track list
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(appState.leaderboardBoards) { board in
+                        let selected = appState.selectedBoard?.id == board.id
+                        Button {
+                            Task { await appState.selectLeaderboard(board) }
+                        } label: {
+                            Text(board.name)
+                                .font(.caption.weight(selected ? .semibold : .regular))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(selected ? appState.theme.accent.opacity(0.18) : Color.secondary.opacity(0.10))
+                                .foregroundStyle(selected ? appState.theme.accent : .primary)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+            }
+
+            Divider()
+
+            leaderboardTracksPane
+            #else
             HStack(spacing: 0) {
                 // Board List
                 VStack(spacing: 0) {
@@ -74,58 +108,69 @@ public struct LeaderboardView: View {
 
                 Divider()
 
-                // Track List
-                VStack(spacing: 0) {
-                    HStack {
-                        if let board = appState.selectedBoard {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(board.name)
-                                    .font(.title3.bold())
-                                Text("共 \(appState.leaderboardTracks.count) 首歌曲")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        Spacer()
-                        Button {
-                            if let first = appState.leaderboardTracks.first {
-                                Task {
-                                    await appState.player.play(track: first, inQueue: appState.leaderboardTracks)
-                                }
-                            }
-                        } label: {
-                            Label("播放全部", systemImage: "play.fill")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .tint(appState.theme.accent)
-                        .disabled(appState.leaderboardTracks.isEmpty)
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(height: 60)
+                leaderboardTracksPane
+            }
+            #endif
+        }
+        .navigationTitle(appState.strings.navLeaderboard)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+    }
 
-                    Divider()
-
-                    if appState.isLoadingLeaderboard {
-                        Spacer()
-                        ProgressView("正在加载榜单...")
-                        Spacer()
-                    } else {
-                        List {
-                            ForEach(Array(appState.leaderboardTracks.enumerated()), id: \.element.id) { idx, track in
-                                SongRowView(track: track, index: idx) {
-                                    Task {
-                                        await appState.player.play(track: track, inQueue: appState.leaderboardTracks)
-                                    }
-                                }
-                                .listRowSeparator(.hidden)
-                                .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
-                            }
-                        }
-                        .listStyle(.plain)
+    private var leaderboardTracksPane: some View {
+        VStack(spacing: 0) {
+            HStack {
+                if let board = appState.selectedBoard {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(board.name)
+                            .font(.headline)
+                            .lineLimit(1)
+                        Text("共 \(appState.leaderboardTracks.count) 首歌曲")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
+                Spacer()
+                Button {
+                    if let first = appState.leaderboardTracks.first {
+                        Task {
+                            await appState.player.play(track: first, inQueue: appState.leaderboardTracks)
+                        }
+                    }
+                } label: {
+                    Label(appState.strings.playAll, systemImage: "play.fill")
+                }
+                .buttonStyle(.borderedProminent)
+                #if os(iOS)
+                .controlSize(.small)
+                #endif
+                .tint(appState.theme.accent)
+                .disabled(appState.leaderboardTracks.isEmpty)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 52)
+
+            Divider()
+
+            if appState.isLoadingLeaderboard {
+                Spacer()
+                ProgressView("正在加载榜单...")
+                Spacer()
+            } else {
+                List {
+                    ForEach(Array(appState.leaderboardTracks.enumerated()), id: \.element.id) { idx, track in
+                        SongRowView(track: track, index: idx) {
+                            Task {
+                                await appState.player.play(track: track, inQueue: appState.leaderboardTracks)
+                            }
+                        }
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 2, leading: 6, bottom: 2, trailing: 6))
+                    }
+                }
+                .listStyle(.plain)
             }
         }
-        .navigationTitle("排行榜")
     }
 }

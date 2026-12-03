@@ -113,6 +113,14 @@ public struct ContentView: View {
                 .frame(minWidth: 820, minHeight: 560)
                 #endif
         }
+        .sheet(isPresented: $state.showSleepTimerSheet) {
+            SleepTimerView()
+                .environment(appState)
+                #if os(iOS)
+                .presentationDetents([.medium])
+                .presentationDragIndicator(.visible)
+                #endif
+        }
     }
 
     private func tabTitle(_ tab: SidebarTab, s: AppStrings) -> String {

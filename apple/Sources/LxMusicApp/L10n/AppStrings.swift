@@ -117,6 +117,19 @@ public struct AppStrings: Sendable {
     public let lyricSync: String
     public let lyricOffsetTitle: String
     public let lyricStyleTitle: String
+    public let sleepTimer: String
+    public let sleepTimerOff: String
+    public let sleepTimerAfterTrack: String
+    public let sleepTimerFinishCurrent: String
+    public let sleepTimerCustomMinutes: String
+    public let sleepTimerMinutesUnit: String
+    public let sleepTimerRemaining: String
+    public let sleepTimerTriggeredToast: String
+    public let sleepTimerSetToast: String
+    public let sleepTimerCancelledToast: String
+    public let sleepTimerAfterTrackToast: String
+    public let coverTab: String
+    public let lyricsTab: String
 
     // Settings
     public let languageSection: String
@@ -265,6 +278,19 @@ public struct AppStrings: Sendable {
         lyricSync: "歌词同步",
         lyricOffsetTitle: "歌词时间偏移",
         lyricStyleTitle: "桌面歌词样式",
+        sleepTimer: "定时关闭",
+        sleepTimerOff: "未开启",
+        sleepTimerAfterTrack: "播完当前歌曲后停止",
+        sleepTimerFinishCurrent: "倒计时结束后播完当前歌曲再停止",
+        sleepTimerCustomMinutes: "自定义分钟",
+        sleepTimerMinutesUnit: "分钟",
+        sleepTimerRemaining: "剩余时间",
+        sleepTimerTriggeredToast: "定时关闭已生效，播放已暂停",
+        sleepTimerSetToast: "已开启定时关闭",
+        sleepTimerCancelledToast: "已取消定时关闭",
+        sleepTimerAfterTrackToast: "将在当前歌曲播完后停止播放",
+        coverTab: "封面",
+        lyricsTab: "歌词",
         languageSection: "语言 / Language",
         languageLabel: "界面语言",
         appearanceSection: "外观与主题",
@@ -393,6 +419,19 @@ public struct AppStrings: Sendable {
         lyricSync: "歌詞同步",
         lyricOffsetTitle: "歌詞時間偏移",
         lyricStyleTitle: "桌面歌詞樣式",
+        sleepTimer: "定時關閉",
+        sleepTimerOff: "未開啟",
+        sleepTimerAfterTrack: "播完目前歌曲後停止",
+        sleepTimerFinishCurrent: "倒數結束後播完目前歌曲再停止",
+        sleepTimerCustomMinutes: "自訂分鐘",
+        sleepTimerMinutesUnit: "分鐘",
+        sleepTimerRemaining: "剩餘時間",
+        sleepTimerTriggeredToast: "定時關閉已生效，播放已暫停",
+        sleepTimerSetToast: "已開啟定時關閉",
+        sleepTimerCancelledToast: "已取消定時關閉",
+        sleepTimerAfterTrackToast: "將在目前歌曲播完後停止播放",
+        coverTab: "封面",
+        lyricsTab: "歌詞",
         languageSection: "語言 / Language",
         languageLabel: "介面語言",
         appearanceSection: "外觀與主題",
@@ -521,6 +560,19 @@ public struct AppStrings: Sendable {
         lyricSync: "Lyric Sync",
         lyricOffsetTitle: "Lyric Time Offset",
         lyricStyleTitle: "Desktop Lyric Style",
+        sleepTimer: "Sleep Timer",
+        sleepTimerOff: "Off",
+        sleepTimerAfterTrack: "Stop after current track",
+        sleepTimerFinishCurrent: "Finish current track before stopping",
+        sleepTimerCustomMinutes: "Custom minutes",
+        sleepTimerMinutesUnit: "min",
+        sleepTimerRemaining: "Remaining",
+        sleepTimerTriggeredToast: "Sleep timer finished — playback paused",
+        sleepTimerSetToast: "Sleep timer started",
+        sleepTimerCancelledToast: "Sleep timer cancelled",
+        sleepTimerAfterTrackToast: "Playback will stop after current track",
+        coverTab: "Cover",
+        lyricsTab: "Lyrics",
         languageSection: "Language",
         languageLabel: "App Language",
         appearanceSection: "Appearance & Theme",

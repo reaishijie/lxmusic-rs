@@ -54,6 +54,35 @@ public final class AudioPlayer {
     public var lyricOffsetMs: Double = 0
     public var errorBanner: String?
 
+    // Sleep Timer
+    public var sleepTimerEndDate: Date?
+    public var sleepTimerRemainingSeconds: Int = 0
+    public var sleepTimerStopAfterTrack: Bool = false
+    public var sleepTimerFinishCurrentTrack: Bool = true
+    private var sleepTimerTask: Task<Void, Never>?
+    private var playRequestToken: UInt64 = 0
+
+    public var isSleepTimerActive: Bool {
+        sleepTimerEndDate != nil || sleepTimerStopAfterTrack
+    }
+
+    public var sleepTimerBadgeText: String? {
+        if sleepTimerEndDate != nil {
+            let secs = max(0, sleepTimerRemainingSeconds)
+            let h = secs / 3600
+            let m = (secs % 3600) / 60
+            let s = secs % 60
+            if h > 0 {
+                return String(format: "%d:%02d:%02d", h, m, s)
+            }
+            return String(format: "%02d:%02d", m, s)
+        }
+        if sleepTimerStopAfterTrack {
+            return "1♪"
+        }
+        return nil
+    }
+
     private var player: AVPlayer?
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
@@ -72,6 +101,7 @@ public final class AudioPlayer {
     public var onRequestResolveUrl: ((MusicTrack, Quality?) async throws -> ResolvedAudioUrl)?
     public var onRequestLyric: ((MusicTrack) async -> LyricBundle?)?
     public var onTrackStarted: ((MusicTrack) -> Void)?
+    public var onSleepTimerTriggered: (() -> Void)?
 
     public init() {
         configureAudioSession()
@@ -144,6 +174,14 @@ public final class AudioPlayer {
     }
 
     public func play(track: MusicTrack, inQueue newQueue: [MusicTrack]? = nil, quality: Quality? = nil, startAt: Double? = nil) async {
+        // Immediately stop the previous track so it never keeps playing while the new track resolves
+        playRequestToken &+= 1
+        let reqToken = playRequestToken
+        player?.pause()
+        cleanupObservers()
+        player = nil
+        isPlaying = false
+
         if let q = newQueue, !q.isEmpty {
             queue = q
             currentIndex = q.firstIndex(where: { $0.id == track.id }) ?? 0
@@ -156,6 +194,9 @@ public final class AudioPlayer {
 
         currentTrack = track
         pendingResumeTime = startAt
+        currentTime = startAt ?? 0
+        duration = Double(track.duration_secs ?? 0)
+        lastSavedTimeMark = -10
         isLoading = true
         errorBanner = nil
         lyricBundle = nil
@@ -163,12 +204,13 @@ public final class AudioPlayer {
         lyricOffsetMs = 0
         currentLyricText = "\(track.name) - \(track.singer)"
         currentTranslationText = ""
+        updateNowPlayingInfo()
         saveSessionState()
 
         // Fetch lyrics concurrently
         Task {
             if let fetched = await onRequestLyric?(track) {
-                if self.currentTrack?.id == track.id {
+                if self.playRequestToken == reqToken && self.currentTrack?.id == track.id {
                     self.lyricBundle = fetched
                 }
             }
@@ -177,7 +219,7 @@ public final class AudioPlayer {
         do {
             guard let resolver = onRequestResolveUrl else { return }
             let resolved = try await resolver(track, quality)
-            guard currentTrack?.id == track.id else { return }
+            guard playRequestToken == reqToken else { return }
 
             resolvedSource = resolved.source
             resolvedQuality = resolved.quality
@@ -195,6 +237,7 @@ public final class AudioPlayer {
             startPlayback(url: url, track: track)
             onTrackStarted?(track)
         } catch {
+            guard playRequestToken == reqToken else { return }
             isLoading = false
             isPlaying = false
             errorBanner = error.localizedDescription
@@ -238,6 +281,7 @@ public final class AudioPlayer {
                     self.duration = Double(metaDur)
                 }
                 self.updateNowPlayingInfo()
+                self.checkSleepTimerTick()
             }
         }
 
@@ -386,11 +430,81 @@ public final class AudioPlayer {
     }
 
     private func handleTrackEnded() async {
+        if sleepTimerStopAfterTrack {
+            sleepTimerStopAfterTrack = false
+            sleepTimerEndDate = nil
+            sleepTimerRemainingSeconds = 0
+            sleepTimerTask?.cancel()
+            sleepTimerTask = nil
+            pause()
+            onSleepTimerTriggered?()
+            return
+        }
         if playMode == .singleLoop {
             seek(to: 0)
             resume()
         } else {
             await playNext()
+        }
+    }
+
+    // ==================== Sleep Timer ====================
+
+    public func startSleepTimer(minutes: Int) {
+        let clamped = max(1, min(minutes, 720))
+        sleepTimerStopAfterTrack = false
+        let end = Date().addingTimeInterval(TimeInterval(clamped * 60))
+        sleepTimerEndDate = end
+        sleepTimerRemainingSeconds = clamped * 60
+        restartSleepTimerLoop()
+    }
+
+    public func setSleepTimerAfterCurrentTrack() {
+        sleepTimerTask?.cancel()
+        sleepTimerTask = nil
+        sleepTimerEndDate = nil
+        sleepTimerRemainingSeconds = 0
+        sleepTimerStopAfterTrack = true
+    }
+
+    public func cancelSleepTimer() {
+        sleepTimerTask?.cancel()
+        sleepTimerTask = nil
+        sleepTimerEndDate = nil
+        sleepTimerRemainingSeconds = 0
+        sleepTimerStopAfterTrack = false
+    }
+
+    private func restartSleepTimerLoop() {
+        sleepTimerTask?.cancel()
+        sleepTimerTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                self.checkSleepTimerTick()
+                if self.sleepTimerEndDate == nil {
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
+    }
+
+    private func checkSleepTimerTick() {
+        guard let end = sleepTimerEndDate else { return }
+        let rem = Int(ceil(end.timeIntervalSinceNow))
+        if rem <= 0 {
+            sleepTimerEndDate = nil
+            sleepTimerRemainingSeconds = 0
+            sleepTimerTask?.cancel()
+            sleepTimerTask = nil
+            if sleepTimerFinishCurrentTrack && isPlaying && currentTrack != nil {
+                sleepTimerStopAfterTrack = true
+            } else {
+                pause()
+                onSleepTimerTriggered?()
+            }
+        } else {
+            sleepTimerRemainingSeconds = rem
         }
     }
 

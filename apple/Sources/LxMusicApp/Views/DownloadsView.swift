@@ -24,15 +24,17 @@ public struct DownloadsView: View {
     public var body: some View {
         let s = appState.strings
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(s.navDownloads)
-                        .font(.title3.bold())
+                        .font(.headline)
+                        .lineLimit(1)
                     Text("\(s.downloaded) \(completedTasks.count) · \(s.downloadsSubtitle)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-                Spacer()
+                Spacer(minLength: 4)
                 if !completedTasks.isEmpty {
                     Button {
                         if let first = completedTasks.first {
@@ -42,18 +44,33 @@ public struct DownloadsView: View {
                         Label(s.playAll, systemImage: "play.fill")
                     }
                     .buttonStyle(.borderedProminent)
+                    #if os(iOS)
+                    .controlSize(.small)
+                    #endif
                     .tint(appState.theme.accent)
                     .pointingHandCursor()
                 }
                 Button {
                     appState.reloadDownloads()
                 } label: {
+                    #if os(iOS)
+                    Image(systemName: "arrow.clockwise")
+                    #else
                     Label(s.refresh, systemImage: "arrow.clockwise")
+                    #endif
                 }
                 .buttonStyle(.bordered)
+                #if os(iOS)
+                .controlSize(.small)
+                #endif
                 .pointingHandCursor()
             }
+            #if os(iOS)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            #else
             .padding()
+            #endif
 
             Divider()
 
@@ -161,7 +178,10 @@ public struct DownloadsView: View {
                 }
             }
         }
-        .navigationTitle("下载管理")
+        .navigationTitle(s.navDownloads)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
         .onAppear {
             appState.reloadDownloads()
         }

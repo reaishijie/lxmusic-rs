@@ -99,6 +99,31 @@ struct LxMusicMeApp: App {
                 Task { await appState.player.playNext() }
             }
             Divider()
+            Menu(
+                appState.player.sleepTimerBadgeText.map { "\(appState.strings.sleepTimer) (\($0))" }
+                ?? appState.strings.sleepTimer
+            ) {
+                ForEach([15, 30, 45, 60, 90], id: \.self) { mins in
+                    Button("\(mins) \(appState.strings.sleepTimerMinutesUnit)") {
+                        appState.player.startSleepTimer(minutes: mins)
+                    }
+                }
+                Divider()
+                Toggle(
+                    appState.strings.sleepTimerFinishCurrent,
+                    isOn: Binding(
+                        get: { appState.player.sleepTimerFinishCurrentTrack },
+                        set: { appState.player.sleepTimerFinishCurrentTrack = $0 }
+                    )
+                )
+                if appState.player.isSleepTimerActive {
+                    Divider()
+                    Button(appState.strings.cancel) {
+                        appState.player.cancelSleepTimer()
+                    }
+                }
+            }
+            Divider()
             Button(appState.isDesktopLyricOpen ? "关闭桌面歌词" : "打开桌面歌词") {
                 DesktopLyricPanelController.shared.toggle(appState: appState)
             }

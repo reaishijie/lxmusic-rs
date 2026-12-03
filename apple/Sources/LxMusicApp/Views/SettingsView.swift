@@ -2,6 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
+#elseif os(iOS)
+import UIKit
 #endif
 
 public struct SettingsView: View {
@@ -24,6 +26,16 @@ public struct SettingsView: View {
         Form {
             // Language Switcher
             Section(s.languageSection) {
+                #if os(iOS)
+                Picker(s.languageLabel, selection: Binding<AppLanguage>(
+                    get: { appState.language },
+                    set: { appState.setLanguage($0) }
+                )) {
+                    ForEach(AppLanguage.allCases) { lang in
+                        Text(lang.nativeDisplayName).tag(lang)
+                    }
+                }
+                #else
                 HStack(spacing: 10) {
                     Text(s.languageLabel)
                         .frame(width: 84, alignment: .leading)
@@ -39,10 +51,31 @@ public struct SettingsView: View {
                     .labelsHidden()
                     .pickerStyle(.segmented)
                 }
+                #endif
             }
 
             // 0. Original LX Music Migration
             Section {
+                #if os(iOS)
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(s.legacyMigrationTitle)
+                            .font(.headline)
+                        Text("可手动选择从电脑导出的 LxDatas 文件夹，只读导入歌单、收藏、自定义音源与设置。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    if appState.isImportingLegacy {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("选择目录") {
+                            showLegacyDirImporter = true
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+                .padding(.vertical, 4)
+                #else
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(s.legacyMigrationTitle)
@@ -84,12 +117,42 @@ public struct SettingsView: View {
                     }
                 }
                 .padding(.vertical, 4)
+                #endif
             } header: {
                 Text("原版配置迁移")
             }
 
             // 1. Custom User APIs (Core LX Music Feature)
             Section {
+                #if os(iOS)
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("自定义音源脚本（兼容 LX Music v2）")
+                            .font(.headline)
+                        Text("基于内置 QuickJS 引擎运行，支持市面上标准 .js 音源脚本")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    HStack(spacing: 10) {
+                        Button {
+                            showScriptImporter = true
+                        } label: {
+                            Label("导入本地脚本", systemImage: "doc.badge.plus")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .tint(appState.theme.accent)
+
+                        Button {
+                            showUrlImportSheet = true
+                        } label: {
+                            Label("在线导入", systemImage: "link")
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    }
+                }
+                #else
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("自定义音源脚本（兼容 LX Music v2）")
@@ -114,6 +177,7 @@ public struct SettingsView: View {
                     }
                     .buttonStyle(.bordered)
                 }
+                #endif
 
                 if appState.userApis.isEmpty {
                     Text("尚未导入自定义音源。请点击右上角导入 .js 脚本以启用在线歌曲播放与下载。")
@@ -190,6 +254,29 @@ public struct SettingsView: View {
 
                 Toggle("显示罗马音歌词", isOn: $state.settings.show_romaji)
                     .onChange(of: state.settings.show_romaji) { _, _ in appState.saveSettings() }
+
+                HStack {
+                    Label(s.sleepTimer, systemImage: "moon.zzz")
+                    Spacer()
+                    Text(appState.player.sleepTimerBadgeText ?? s.sleepTimerOff)
+                        .font(.subheadline.monospacedDigit())
+                        .foregroundStyle(appState.player.isSleepTimerActive ? appState.theme.accent : .secondary)
+                    Button(appState.player.isSleepTimerActive ? s.cancel : s.apply) {
+                        if appState.player.isSleepTimerActive {
+                            appState.player.cancelSleepTimer()
+                            appState.showToast(s.sleepTimerCancelledToast)
+                        } else {
+                            appState.showSleepTimerSheet = true
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .pointingHandCursor()
+                }
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    appState.showSleepTimerSheet = true
+                }
             }
 
             #if os(macOS)
@@ -320,31 +407,33 @@ public struct SettingsView: View {
                         Text(s.themeColor)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.secondary)
-                        HStack(spacing: 12) {
-                            ForEach(AppTheme.allThemes) { th in
-                                Button {
-                                    state.settings.theme_id = th.id
-                                    appState.saveSettings()
-                                } label: {
-                                    VStack(spacing: 6) {
-                                        Circle()
-                                            .fill(th.accent)
-                                            .frame(width: 28, height: 28)
-                                            .overlay {
-                                                if state.settings.theme_id == th.id {
-                                                    Image(systemName: "checkmark")
-                                                        .font(.caption.bold())
-                                                        .foregroundStyle(.white)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 12) {
+                                ForEach(AppTheme.allThemes) { th in
+                                    Button {
+                                        state.settings.theme_id = th.id
+                                        appState.saveSettings()
+                                    } label: {
+                                        VStack(spacing: 6) {
+                                            Circle()
+                                                .fill(th.accent)
+                                                .frame(width: 28, height: 28)
+                                                .overlay {
+                                                    if state.settings.theme_id == th.id {
+                                                        Image(systemName: "checkmark")
+                                                            .font(.caption.bold())
+                                                            .foregroundStyle(.white)
+                                                    }
                                                 }
-                                            }
-                                        Text(th.name)
-                                            .font(.caption2)
-                                            .lineLimit(1)
+                                            Text(th.name)
+                                                .font(.caption2)
+                                                .lineLimit(1)
+                                        }
+                                        .frame(width: 68)
                                     }
-                                    .frame(width: 76)
+                                    .buttonStyle(.plain)
+                                    .pointingHandCursor()
                                 }
-                                .buttonStyle(.plain)
-                                .pointingHandCursor()
                             }
                         }
                     }
@@ -403,6 +492,34 @@ public struct SettingsView: View {
 
             // 4. Download Settings
             Section(s.downloadSection) {
+                #if os(iOS)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(s.downloadDir)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 8) {
+                        TextField("", text: $downloadDirText, prompt: Text(s.downloadDirPlaceholder))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                        Button(s.apply) {
+                            state.settings.download_dir = downloadDirText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            appState.saveSettings()
+                            appState.showToast("下载目录已更新")
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(s.fileNameTemplate)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextField("", text: $state.settings.file_name_template, prompt: Text("{singer} - {name}"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { appState.saveSettings() }
+                }
+                #else
                 HStack(spacing: 10) {
                     Text(s.downloadDir)
                         .frame(width: 84, alignment: .leading)
@@ -428,6 +545,7 @@ public struct SettingsView: View {
                         .textFieldStyle(.roundedBorder)
                         .onSubmit { appState.saveSettings() }
                 }
+                #endif
 
                 Toggle(s.writeMetadataTags, isOn: $state.settings.write_metadata_tags)
                     .onChange(of: state.settings.write_metadata_tags) { _, _ in appState.saveSettings() }
@@ -441,7 +559,6 @@ public struct SettingsView: View {
                 let hasProxy = !(state.settings.proxy_url ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 HStack(spacing: 8) {
                     Text(s.currentMode)
-                        .frame(width: 84, alignment: .leading)
                         .foregroundStyle(.secondary)
                     Text(hasProxy ? s.proxyEnabled : s.directMode)
                         .font(.caption.bold())
@@ -453,6 +570,38 @@ public struct SettingsView: View {
                     Spacer()
                 }
 
+                #if os(iOS)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(s.proxyAddress)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    TextField("", text: $proxyText, prompt: Text(s.proxyPlaceholder))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                    HStack(spacing: 8) {
+                        Button(s.save) {
+                            let trimmed = proxyText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            state.settings.proxy_url = trimmed.isEmpty ? nil : trimmed
+                            appState.saveSettings()
+                            appState.showToast(trimmed.isEmpty ? s.directMode : s.proxyEnabled)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .tint(appState.theme.accent)
+
+                        if hasProxy {
+                            Button(s.clearProxy) {
+                                proxyText = ""
+                                state.settings.proxy_url = nil
+                                appState.saveSettings()
+                                appState.showToast(s.directMode)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                }
+                #else
                 HStack(spacing: 10) {
                     Text(s.proxyAddress)
                         .frame(width: 84, alignment: .leading)
@@ -486,6 +635,7 @@ public struct SettingsView: View {
                         .pointingHandCursor()
                     }
                 }
+                #endif
             }
 
             // 5.5 Multi-Device LAN Sync
@@ -495,6 +645,34 @@ public struct SettingsView: View {
                         .font(.caption.bold())
                         .foregroundStyle(.secondary)
 
+                    #if os(iOS)
+                    HStack(spacing: 8) {
+                        TextField("", text: $syncServerPortText, prompt: Text("9527"))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                            .keyboardType(.numberPad)
+                            .frame(width: 82)
+                        TextField("", text: $syncServerAuthText, prompt: Text(s.authCode))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                    }
+                    if appState.syncServerAddress != nil {
+                        Button(s.stopSyncServer, role: .destructive) {
+                            appState.stopSyncServer()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    } else {
+                        Button(s.startSyncServer) {
+                            let port = UInt16(syncServerPortText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 9527
+                            let code = syncServerAuthText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            Task { await appState.startSyncServer(port: port, authCode: code) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .tint(appState.theme.accent)
+                    }
+                    #else
                     HStack(spacing: 10) {
                         Text(s.listenPort)
                             .frame(width: 84, alignment: .leading)
@@ -530,6 +708,7 @@ public struct SettingsView: View {
                             .pointingHandCursor()
                         }
                     }
+                    #endif
 
                     if let addr = appState.syncServerAddress {
                         HStack(spacing: 10) {
@@ -538,17 +717,20 @@ public struct SettingsView: View {
                             Text("\(addr)  ·  \(s.authCode): \(syncServerAuthText.isEmpty ? "-" : syncServerAuthText)")
                                 .font(.caption.monospaced())
                                 .textSelection(.enabled)
+                                .lineLimit(2)
                             Spacer()
-                            #if os(macOS)
                             Button(s.copyAddress) {
+                                #if os(macOS)
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString(addr, forType: .string)
+                                #elseif os(iOS)
+                                UIPasteboard.general.string = addr
+                                #endif
                                 appState.showToast(s.copyAddress)
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                             .pointingHandCursor()
-                            #endif
                         }
                         .padding(10)
                         .background(appState.theme.accent.opacity(0.10))
@@ -563,6 +745,25 @@ public struct SettingsView: View {
                         .font(.caption.bold())
                         .foregroundStyle(.secondary)
 
+                    #if os(iOS)
+                    TextField("", text: $syncUrlText, prompt: Text("ws://192.168.1.5:9527"))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                    HStack(spacing: 8) {
+                        TextField("", text: $syncCodeText, prompt: Text(s.authCode))
+                            .labelsHidden()
+                            .textFieldStyle(.roundedBorder)
+                        Button(s.syncNow) {
+                            state.settings.sync_server_url = syncUrlText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            state.settings.sync_auth_code = syncCodeText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            appState.saveSettings()
+                            Task { await appState.runSync(mode: "merge") }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .tint(appState.theme.accent)
+                    }
+                    #else
                     HStack(spacing: 10) {
                         Text(s.serverAddress)
                             .frame(width: 84, alignment: .leading)
@@ -585,6 +786,7 @@ public struct SettingsView: View {
                         .buttonStyle(.bordered)
                         .pointingHandCursor()
                     }
+                    #endif
                 }
             }
 
@@ -622,6 +824,9 @@ public struct SettingsView: View {
         }
         .formStyle(.grouped)
         .navigationTitle(s.navSettings)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
         .onAppear {
             proxyText = appState.settings.proxy_url ?? ""
             syncUrlText = appState.settings.sync_server_url ?? ""
@@ -679,7 +884,11 @@ public struct SettingsView: View {
                 }
             }
             .padding()
+            #if os(macOS)
             .frame(width: 420)
+            #else
+            .presentationDetents([.height(220)])
+            #endif
         }
     }
 }

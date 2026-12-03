@@ -3,300 +3,23 @@ import SwiftUI
 public struct NowPlayingView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
+    @State private var showLyricsOnMobile = false
+    @State private var showSleepTimer = false
 
     public var body: some View {
         @Bindable var state = appState
         let player = appState.player
 
         VStack(spacing: 0) {
-                // Top Bar
-                HStack {
-                    Button {
-                        appState.showNowPlaying = false
-                        dismiss()
-                    } label: {
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 14, weight: .bold))
-                            .frame(width: 32, height: 32)
-                            .background(.white.opacity(0.18))
-                            .clipShape(Circle())
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .pointingHandCursor()
-                    .keyboardShortcut(.escape, modifiers: [])
-                    .help("关闭播放页 (Esc)")
+            topBar(state: state, player: player)
 
-                    Spacer()
+            #if os(iOS)
+            mobileMainContent(state: state, player: player)
+            #else
+            desktopMainContent(state: state, player: player)
+            #endif
 
-                    if let track = player.currentTrack {
-                        VStack(spacing: 2) {
-                            Text(track.name)
-                                .font(.headline)
-                                .lineLimit(1)
-                            Text("\(track.singer) · \(player.resolvedSource?.displayName ?? track.source.displayName)")
-                                .font(.caption)
-                                .foregroundStyle(.white.opacity(0.75))
-                        }
-                    }
-
-                    Spacer()
-
-                    HStack(spacing: 8) {
-                        Button {
-                            state.settings.show_translation.toggle()
-                            appState.saveSettings()
-                        } label: {
-                            Text("译")
-                                .font(.caption.bold())
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 4)
-                                .background(state.settings.show_translation ? appState.theme.accent : .white.opacity(0.15))
-                                .clipShape(RoundedRectangle(cornerRadius: 5))
-                        }
-                        .buttonStyle(.plain)
-
-                        Button {
-                            state.settings.show_romaji.toggle()
-                            appState.saveSettings()
-                        } label: {
-                            Text("音")
-                                .font(.caption.bold())
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 4)
-                                .background(state.settings.show_romaji ? appState.theme.accent : .white.opacity(0.15))
-                                .clipShape(RoundedRectangle(cornerRadius: 5))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .foregroundStyle(.white)
-                .padding()
-
-                // Main Split: Cover + Lyrics
-                HStack(spacing: 32) {
-                    // Left Cover & Quality/Speed
-                    VStack(spacing: 18) {
-                        AsyncImage(url: player.currentTrack?.meta.pic_url.flatMap(URL.init)) { phase in
-                            switch phase {
-                            case .success(let img):
-                                img.resizable().scaledToFill()
-                            default:
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 18)
-                                        .fill(.white.opacity(0.1))
-                                    Image(systemName: "music.note")
-                                        .font(.system(size: 56))
-                                        .foregroundStyle(.white.opacity(0.5))
-                                }
-                            }
-                        }
-                        .frame(width: 260, height: 260)
-                        .clipShape(RoundedRectangle(cornerRadius: 18))
-                        .shadow(color: .black.opacity(0.4), radius: 24, y: 12)
-
-                        HStack(spacing: 12) {
-                            // Quality switcher
-                            Menu {
-                                ForEach(Quality.allCases) { q in
-                                    Button(q.displayName) {
-                                        if let track = player.currentTrack {
-                                            Task { await player.play(track: track, quality: q) }
-                                        }
-                                    }
-                                }
-                            } label: {
-                                Label(player.resolvedQuality?.displayName ?? "音质", systemImage: "hifispeaker.fill")
-                                    .font(.caption)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(.white.opacity(0.14))
-                                    .clipShape(Capsule())
-                            }
-                            #if os(macOS)
-                            .menuStyle(.borderlessButton)
-                            #endif
-
-                            // Playback Rate
-                            Menu {
-                                ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
-                                    Button(String(format: "%.2gx", rate)) {
-                                        player.playbackRate = rate
-                                    }
-                                }
-                            } label: {
-                                Text(String(format: "%.2gx", player.playbackRate))
-                                    .font(.caption.monospacedDigit())
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 5)
-                                    .background(.white.opacity(0.14))
-                                    .clipShape(Capsule())
-                            }
-                            #if os(macOS)
-                            .menuStyle(.borderlessButton)
-                            #endif
-                        }
-                        .foregroundStyle(.white)
-
-                        // Lyric Time Offset Control (-0.5s / reset / +0.5s)
-                        HStack(spacing: 6) {
-                            Button {
-                                player.adjustLyricOffset(by: -500)
-                            } label: {
-                                Text("-0.5s")
-                                    .font(.caption2.monospacedDigit())
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(.white.opacity(0.14))
-                                    .clipShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .pointingHandCursor()
-                            .help("歌词延后 0.5 秒")
-
-                            Button {
-                                player.resetLyricOffset()
-                            } label: {
-                                let sec = player.lyricOffsetMs / 1000.0
-                                Text(sec == 0 ? appState.strings.lyricSync : String(format: "%+.1fs", sec))
-                                    .font(.caption2.monospacedDigit())
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 4)
-                                    .background(sec == 0 ? .white.opacity(0.10) : appState.theme.accent.opacity(0.32))
-                                    .clipShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .pointingHandCursor()
-                            .help("点击重置歌词时间偏移")
-
-                            Button {
-                                player.adjustLyricOffset(by: 500)
-                            } label: {
-                                Text("+0.5s")
-                                    .font(.caption2.monospacedDigit())
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(.white.opacity(0.14))
-                                    .clipShape(Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .pointingHandCursor()
-                            .help("歌词提前 0.5 秒")
-                        }
-                        .foregroundStyle(.white)
-                    }
-                    .frame(maxWidth: 300)
-
-                    // Right Synchronized Lyrics
-                    ScrollViewReader { proxy in
-                        ScrollView(showsIndicators: false) {
-                            if let lines = player.lyricBundle?.lines, !lines.isEmpty {
-                                LazyVStack(alignment: .leading, spacing: 18) {
-                                    Spacer().frame(height: 80)
-                                    ForEach(Array(lines.enumerated()), id: \.element.id) { idx, line in
-                                        let isActive = idx == player.currentLyricIndex
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            Text(line.text)
-                                                .font(isActive ? .title2.bold() : .title3)
-                                                .foregroundStyle(isActive ? .white : .white.opacity(0.45))
-
-                                            if state.settings.show_translation, let trans = line.translation {
-                                                Text(trans)
-                                                    .font(.subheadline)
-                                                    .foregroundStyle(isActive ? .white.opacity(0.88) : .white.opacity(0.32))
-                                            }
-
-                                            if state.settings.show_romaji, let roma = line.romaji {
-                                                Text(roma)
-                                                    .font(.caption)
-                                                    .foregroundStyle(.white.opacity(isActive ? 0.72 : 0.25))
-                                            }
-                                        }
-                                        .id(idx)
-                                        .contentShape(Rectangle())
-                                        .onTapGesture {
-                                            let targetSecs = max(0.0, (Double(line.time_ms) - player.lyricOffsetMs) / 1000.0)
-                                            player.seek(to: targetSecs)
-                                        }
-                                        .pointingHandCursor()
-                                    }
-                                    Spacer().frame(height: 160)
-                                }
-                                .padding(.horizontal)
-                            } else {
-                                VStack {
-                                    Spacer().frame(height: 140)
-                                    Text("暂无歌词")
-                                        .font(.title3)
-                                        .foregroundStyle(.white.opacity(0.5))
-                                }
-                            }
-                        }
-                        .onChange(of: player.currentLyricIndex) { _, newIdx in
-                            guard newIdx >= 0 else { return }
-                            withAnimation(.easeInOut(duration: 0.35)) {
-                                proxy.scrollTo(newIdx, anchor: .center)
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 28)
-                .frame(maxHeight: .infinity)
-
-                // Bottom Progress + Controls
-                VStack(spacing: 12) {
-                    HStack(spacing: 12) {
-                        Text(formatTime(player.currentTime))
-                            .font(.caption.monospacedDigit())
-                        StyledSlider(
-                            value: Binding(
-                                get: { player.currentTime },
-                                set: { player.seek(to: $0) }
-                            ),
-                            in: 0...max(1, player.duration),
-                            tint: appState.theme.accent,
-                            trackColor: .white.opacity(0.24)
-                        )
-                        Text(formatTime(player.duration))
-                            .font(.caption.monospacedDigit())
-                    }
-                    .foregroundStyle(.white.opacity(0.8))
-
-                    HStack(spacing: 24) {
-                        Button { player.playMode = player.playMode.next() } label: {
-                            Image(systemName: player.playMode.iconName)
-                                .font(.system(size: AppIconSize.nowPlayingControl))
-                                .frame(width: AppIconSize.nowPlayingControlBox, height: AppIconSize.nowPlayingControlBox)
-                        }
-                        Button { Task { await player.playPrevious() } } label: {
-                            Image(systemName: "backward.fill")
-                                .font(.system(size: AppIconSize.nowPlayingControl))
-                                .frame(width: AppIconSize.nowPlayingControlBox, height: AppIconSize.nowPlayingControlBox)
-                        }
-                        Button { player.togglePlayPause() } label: {
-                            Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
-                                .font(.system(size: AppIconSize.nowPlayingPrimary))
-                        }
-                        Button { Task { await player.playNext() } } label: {
-                            Image(systemName: "forward.fill")
-                                .font(.system(size: AppIconSize.nowPlayingControl))
-                                .frame(width: AppIconSize.nowPlayingControlBox, height: AppIconSize.nowPlayingControlBox)
-                        }
-                        if let track = player.currentTrack {
-                            Button { appState.toggleLove(track) } label: {
-                                Image(systemName: appState.lovedTrackIds.contains(track.id) ? "heart.fill" : "heart")
-                                    .font(.system(size: AppIconSize.nowPlayingControl))
-                                    .frame(width: AppIconSize.nowPlayingControlBox, height: AppIconSize.nowPlayingControlBox)
-                                    .foregroundStyle(appState.lovedTrackIds.contains(track.id) ? .pink : .white)
-                            }
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    .pointingHandCursor()
-                    .foregroundStyle(.white)
-                }
-                .padding(.horizontal, 36)
-                .padding(.bottom, 26)
+            bottomControls(player: player)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
@@ -322,6 +45,473 @@ public struct NowPlayingView: View {
             .allowsHitTesting(false)
             .ignoresSafeArea()
         }
+        .sheet(isPresented: $showSleepTimer) {
+            SleepTimerView()
+                .environment(appState)
+                #if os(iOS)
+                .presentationDetents([.medium])
+                .presentationDragIndicator(.visible)
+                #endif
+        }
+    }
+
+    private func topBar(state: AppState, player: AudioPlayer) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                appState.showNowPlaying = false
+                dismiss()
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 14, weight: .bold))
+                    .frame(width: 32, height: 32)
+                    .background(.white.opacity(0.18))
+                    .clipShape(Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .pointingHandCursor()
+            .keyboardShortcut(.escape, modifiers: [])
+            .help("关闭播放页 (Esc)")
+
+            Spacer(minLength: 4)
+
+            if let track = player.currentTrack {
+                VStack(spacing: 2) {
+                    Text(track.name)
+                        .font(.headline)
+                        .lineLimit(1)
+                    Text("\(track.singer) · \(player.resolvedSource?.displayName ?? track.source.displayName)")
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.75))
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 6) {
+                Button {
+                    state.settings.show_translation.toggle()
+                    appState.saveSettings()
+                } label: {
+                    Text("译")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(state.settings.show_translation ? appState.theme.accent : .white.opacity(0.15))
+                        .clipShape(RoundedRectangle(cornerRadius: 5))
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    state.settings.show_romaji.toggle()
+                    appState.saveSettings()
+                } label: {
+                    Text("音")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(state.settings.show_romaji ? appState.theme.accent : .white.opacity(0.15))
+                        .clipShape(RoundedRectangle(cornerRadius: 5))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .foregroundStyle(.white)
+        #if os(iOS)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        #else
+        .padding()
+        #endif
+    }
+
+    #if os(iOS)
+    private func mobileMainContent(state: AppState, player: AudioPlayer) -> some View {
+        VStack(spacing: 12) {
+            // Segmented pill to switch between Cover & Lyrics
+            HStack(spacing: 4) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { showLyricsOnMobile = false }
+                } label: {
+                    Text(appState.strings.coverTab)
+                        .font(.caption.weight(showLyricsOnMobile ? .regular : .semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 5)
+                        .background(!showLyricsOnMobile ? .white.opacity(0.22) : Color.clear)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) { showLyricsOnMobile = true }
+                } label: {
+                    Text(appState.strings.lyricsTab)
+                        .font(.caption.weight(showLyricsOnMobile ? .semibold : .regular))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 5)
+                        .background(showLyricsOnMobile ? .white.opacity(0.22) : Color.clear)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .foregroundStyle(.white)
+            .padding(3)
+            .background(.white.opacity(0.10))
+            .clipShape(Capsule())
+
+            if showLyricsOnMobile {
+                VStack(spacing: 8) {
+                    lyricsScrollView(state: state, player: player, centered: true)
+                    lyricOffsetBar(player: player)
+                }
+                .padding(.horizontal, 12)
+                .frame(maxHeight: .infinity)
+            } else {
+                GeometryReader { geo in
+                    let coverSize = min(geo.size.width - 64, geo.size.height - 108, 240)
+                    VStack(spacing: 14) {
+                        Spacer(minLength: 4)
+
+                        coverArtwork(player: player, size: max(150, coverSize))
+                            .onTapGesture {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    showLyricsOnMobile = true
+                                }
+                            }
+
+                        // Single-line active lyric preview (tap to open full lyrics)
+                        Text(player.currentLyricText.isEmpty ? appState.strings.noLyrics : player.currentLyricText)
+                            .font(.subheadline)
+                            .foregroundStyle(.white.opacity(0.82))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 20)
+                            .onTapGesture {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    showLyricsOnMobile = true
+                                }
+                            }
+
+                        actionPillsRow(player: player)
+
+                        Spacer(minLength: 4)
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height)
+                }
+            }
+        }
+        .frame(maxHeight: .infinity)
+    }
+    #endif
+
+    #if os(macOS)
+    private func desktopMainContent(state: AppState, player: AudioPlayer) -> some View {
+        HStack(spacing: 32) {
+            // Left Cover & Quality/Speed/SleepTimer
+            VStack(spacing: 16) {
+                coverArtwork(player: player, size: 260)
+                actionPillsRow(player: player)
+                lyricOffsetBar(player: player)
+            }
+            .frame(maxWidth: 300)
+
+            // Right Synchronized Lyrics
+            lyricsScrollView(state: state, player: player, centered: false)
+        }
+        .padding(.horizontal, 28)
+        .frame(maxHeight: .infinity)
+    }
+    #endif
+
+    private func coverArtwork(player: AudioPlayer, size: CGFloat) -> some View {
+        AsyncImage(url: player.currentTrack?.meta.pic_url.flatMap(URL.init)) { phase in
+            switch phase {
+            case .success(let img):
+                img.resizable().scaledToFill()
+            default:
+                ZStack {
+                    RoundedRectangle(cornerRadius: 18)
+                        .fill(.white.opacity(0.1))
+                    Image(systemName: "music.note")
+                        .font(.system(size: 50))
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: 18))
+        .shadow(color: .black.opacity(0.4), radius: 20, y: 10)
+    }
+
+    private func actionPillsRow(player: AudioPlayer) -> some View {
+        HStack(spacing: 10) {
+            // Quality switcher
+            Menu {
+                ForEach(Quality.allCases) { q in
+                    Button(q.displayName) {
+                        if let track = player.currentTrack {
+                            Task { await player.play(track: track, quality: q) }
+                        }
+                    }
+                }
+            } label: {
+                Label(player.resolvedQuality?.badgeText ?? "音质", systemImage: "hifispeaker.fill")
+                    .font(.caption)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.white.opacity(0.14))
+                    .clipShape(Capsule())
+            }
+            #if os(macOS)
+            .menuStyle(.borderlessButton)
+            #endif
+
+            // Playback Rate
+            Menu {
+                ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
+                    Button(String(format: "%.2gx", rate)) {
+                        player.playbackRate = rate
+                    }
+                }
+            } label: {
+                Text(String(format: "%.2gx", player.playbackRate))
+                    .font(.caption.monospacedDigit())
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.white.opacity(0.14))
+                    .clipShape(Capsule())
+            }
+            #if os(macOS)
+            .menuStyle(.borderlessButton)
+            #endif
+
+            // Sleep Timer
+            Button {
+                showSleepTimer = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: player.isSleepTimerActive ? "moon.zzz.fill" : "moon.zzz")
+                    Text(player.sleepTimerBadgeText ?? appState.strings.sleepTimer)
+                }
+                .font(.caption.monospacedDigit())
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(player.isSleepTimerActive ? appState.theme.accent.opacity(0.45) : .white.opacity(0.14))
+                .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .pointingHandCursor()
+        }
+        .foregroundStyle(.white)
+    }
+
+    private func lyricOffsetBar(player: AudioPlayer) -> some View {
+        HStack(spacing: 6) {
+            Button {
+                player.adjustLyricOffset(by: -500)
+            } label: {
+                Text("-0.5s")
+                    .font(.caption2.monospacedDigit())
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.white.opacity(0.14))
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .pointingHandCursor()
+            .help("歌词延后 0.5 秒")
+
+            Button {
+                player.resetLyricOffset()
+            } label: {
+                let sec = player.lyricOffsetMs / 1000.0
+                Text(sec == 0 ? appState.strings.lyricSync : String(format: "%+.1fs", sec))
+                    .font(.caption2.monospacedDigit())
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(sec == 0 ? .white.opacity(0.10) : appState.theme.accent.opacity(0.32))
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .pointingHandCursor()
+            .help("点击重置歌词时间偏移")
+
+            Button {
+                player.adjustLyricOffset(by: 500)
+            } label: {
+                Text("+0.5s")
+                    .font(.caption2.monospacedDigit())
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.white.opacity(0.14))
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .pointingHandCursor()
+            .help("歌词提前 0.5 秒")
+        }
+        .foregroundStyle(.white)
+    }
+
+    private func lyricsScrollView(state: AppState, player: AudioPlayer, centered: Bool) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                if let lines = player.lyricBundle?.lines, !lines.isEmpty {
+                    LazyVStack(alignment: centered ? .center : .leading, spacing: 16) {
+                        Spacer().frame(height: centered ? 48 : 80)
+                        ForEach(Array(lines.enumerated()), id: \.element.id) { idx, line in
+                            let isActive = idx == player.currentLyricIndex
+                            VStack(alignment: centered ? .center : .leading, spacing: 4) {
+                                Text(line.text)
+                                    .font(isActive ? (centered ? .title3.bold() : .title2.bold()) : (centered ? .body : .title3))
+                                    .foregroundStyle(isActive ? .white : .white.opacity(0.45))
+                                    .multilineTextAlignment(centered ? .center : .leading)
+
+                                if state.settings.show_translation, let trans = line.translation {
+                                    Text(trans)
+                                        .font(.subheadline)
+                                        .foregroundStyle(isActive ? .white.opacity(0.88) : .white.opacity(0.32))
+                                        .multilineTextAlignment(centered ? .center : .leading)
+                                }
+
+                                if state.settings.show_romaji, let roma = line.romaji {
+                                    Text(roma)
+                                        .font(.caption)
+                                        .foregroundStyle(.white.opacity(isActive ? 0.72 : 0.25))
+                                        .multilineTextAlignment(centered ? .center : .leading)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+                            .id(idx)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                let targetSecs = max(0.0, (Double(line.time_ms) - player.lyricOffsetMs) / 1000.0)
+                                player.seek(to: targetSecs)
+                            }
+                            .pointingHandCursor()
+                        }
+                        Spacer().frame(height: centered ? 80 : 160)
+                    }
+                    .padding(.horizontal)
+                } else {
+                    VStack {
+                        Spacer().frame(height: centered ? 80 : 140)
+                        Text(appState.strings.noLyrics)
+                            .font(.title3)
+                            .foregroundStyle(.white.opacity(0.5))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .onChange(of: player.currentLyricIndex) { _, newIdx in
+                guard newIdx >= 0 else { return }
+                withAnimation(.easeInOut(duration: 0.35)) {
+                    proxy.scrollTo(newIdx, anchor: .center)
+                }
+            }
+        }
+    }
+
+    private func bottomControls(player: AudioPlayer) -> some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 10) {
+                Text(formatTime(player.currentTime))
+                    .font(.caption.monospacedDigit())
+                StyledSlider(
+                    value: Binding(
+                        get: { player.currentTime },
+                        set: { player.seek(to: $0) }
+                    ),
+                    in: 0...max(1, player.duration),
+                    tint: appState.theme.accent,
+                    trackColor: .white.opacity(0.24)
+                )
+                Text(formatTime(player.duration))
+                    .font(.caption.monospacedDigit())
+            }
+            .foregroundStyle(.white.opacity(0.8))
+
+            #if os(iOS)
+            HStack {
+                Button { player.playMode = player.playMode.next() } label: {
+                    Image(systemName: player.playMode.iconName)
+                        .font(.system(size: 18))
+                        .frame(width: 36, height: 36)
+                }
+                Spacer()
+                Button { Task { await player.playPrevious() } } label: {
+                    Image(systemName: "backward.fill")
+                        .font(.system(size: 20))
+                        .frame(width: 40, height: 40)
+                }
+                Spacer()
+                Button { player.togglePlayPause() } label: {
+                    Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.system(size: 52))
+                }
+                Spacer()
+                Button { Task { await player.playNext() } } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: 20))
+                        .frame(width: 40, height: 40)
+                }
+                Spacer()
+                if let track = player.currentTrack {
+                    Button { appState.toggleLove(track) } label: {
+                        Image(systemName: appState.lovedTrackIds.contains(track.id) ? "heart.fill" : "heart")
+                            .font(.system(size: 18))
+                            .frame(width: 36, height: 36)
+                            .foregroundStyle(appState.lovedTrackIds.contains(track.id) ? .pink : .white)
+                    }
+                } else {
+                    Color.clear.frame(width: 36, height: 36)
+                }
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.white)
+            #else
+            HStack(spacing: 24) {
+                Button { player.playMode = player.playMode.next() } label: {
+                    Image(systemName: player.playMode.iconName)
+                        .font(.system(size: AppIconSize.nowPlayingControl))
+                        .frame(width: AppIconSize.nowPlayingControlBox, height: AppIconSize.nowPlayingControlBox)
+                }
+                Button { Task { await player.playPrevious() } } label: {
+                    Image(systemName: "backward.fill")
+                        .font(.system(size: AppIconSize.nowPlayingControl))
+                        .frame(width: AppIconSize.nowPlayingControlBox, height: AppIconSize.nowPlayingControlBox)
+                }
+                Button { player.togglePlayPause() } label: {
+                    Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.system(size: AppIconSize.nowPlayingPrimary))
+                }
+                Button { Task { await player.playNext() } } label: {
+                    Image(systemName: "forward.fill")
+                        .font(.system(size: AppIconSize.nowPlayingControl))
+                        .frame(width: AppIconSize.nowPlayingControlBox, height: AppIconSize.nowPlayingControlBox)
+                }
+                if let track = player.currentTrack {
+                    Button { appState.toggleLove(track) } label: {
+                        Image(systemName: appState.lovedTrackIds.contains(track.id) ? "heart.fill" : "heart")
+                            .font(.system(size: AppIconSize.nowPlayingControl))
+                            .frame(width: AppIconSize.nowPlayingControlBox, height: AppIconSize.nowPlayingControlBox)
+                            .foregroundStyle(appState.lovedTrackIds.contains(track.id) ? .pink : .white)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .pointingHandCursor()
+            .foregroundStyle(.white)
+            #endif
+        }
+        #if os(iOS)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 18)
+        #else
+        .padding(.horizontal, 36)
+        .padding(.bottom, 26)
+        #endif
     }
 
     private func formatTime(_ secs: Double) -> String {
