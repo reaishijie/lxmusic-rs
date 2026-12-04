@@ -131,6 +131,100 @@ public struct AppStrings: Sendable {
     public let coverTab: String
     public let lyricsTab: String
 
+    // Tooltips & Controls
+    public let playModeListLoop: String
+    public let playModeSingleLoop: String
+    public let playModeShuffle: String
+    public let playModeOrder: String
+    public let previousTrack: String
+    public let nextTrack: String
+    public let openNowPlaying: String
+    public let closeNowPlaying: String
+    public let volume: String
+    public let switchQuality: String
+    public let playbackSpeed: String
+    public let toggleTranslation: String
+    public let toggleRomaji: String
+    public let lyricDelay: String
+    public let lyricAdvance: String
+    public let lyricOffsetReset: String
+    public let decreaseFontSize: String
+    public let increaseFontSize: String
+    public let snapToTop: String
+    public let pinTop: String
+    public let unpinTop: String
+    public let lockDesktopLyric: String
+    public let lyricStyleSettings: String
+    public let clearSearch: String
+    public let deleteUserApi: String
+    public let dragToReorderPlaylist: String
+    public let showSecret: String
+    public let hideSecret: String
+
+    // Additional UI & Menu & Settings & Backup
+    public let notPlaying: String
+    public let searchingAllSources: String
+    public let loadMore: String
+    public let leaderboardCategories: String
+    public let loadingLeaderboard: String
+    public let loadingPlaylists: String
+    public let trackCountUnit: String
+    public let sortLabel: String
+    public let sortHot: String
+    public let sortNew: String
+    public let playlistCreator: String
+    public let noPlayHistory: String
+    public let emptyPlaylistHint: String
+    public let qualityLabel: String
+    public let lyricBadgeShort: String
+    public let transBadgeShort: String
+    public let romajiBadgeShort: String
+    public let menuPlaybackControl: String
+    public let menuShowMainWindow: String
+    public let menuLockDesktopLyric: String
+    public let menuUnlockDesktopLyric: String
+    public let menuQuitApp: String
+    public let legacyChooseDir: String
+    public let legacyOneClickImport: String
+    public let legacyDetectedDir: String
+    public let legacyNotDetectedDir: String
+    public let legacyReadOnlyNote: String
+    public let legacyMobileNote: String
+    public let userApiQuickJsDesc: String
+    public let userApiEmptyHint: String
+    public let userApiSupportedSources: String
+    public let userApiUrlImportTitle: String
+    public let userApiUrlPlaceholder: String
+    public let appIconRealtimeDesc: String
+    public let backupSectionTitle: String
+    public let backupSummaryDesc: String
+    public let backupSaveConfig: String
+    public let backupSyncing: String
+    public let backupRestoreBtn: String
+    public let backupNowBtn: String
+    public let backupLocalTab: String
+    public let backupS3Tab: String
+    public let backupLocalSubtitle: String
+    public let backupICloudSubtitle: String
+    public let backupWebDAVSubtitle: String
+    public let backupS3Subtitle: String
+    public let backupGDriveSubtitle: String
+    public let backupOneDriveSubtitle: String
+    public let backupLocalHint: String
+    public let backupICloudConnected: String
+    public let backupICloudMissing: String
+    public let backupFileNameLabel: String
+    public let backupServerUrlLabel: String
+    public let backupUsernameLabel: String
+    public let backupUsernamePlaceholder: String
+    public let backupPasswordLabel: String
+    public let backupPasswordPlaceholder: String
+    public let backupBucketPlaceholder: String
+    public let backupObjectKeyLabel: String
+    public let backupPathStyleLabel: String
+    public let backupPathStyleToggle: String
+    public let backupRegionPlaceholder: String
+
     // Settings
     public let languageSection: String
     public let languageLabel: String
@@ -142,6 +236,7 @@ public struct AppStrings: Sendable {
     public let autoSwitchSource: String
     public let showTranslation: String
     public let showRomaji: String
+    public let userApiHeader: String
     public let userApiSection: String
     public let importLocalJs: String
     public let importFromUrl: String
@@ -185,6 +280,7 @@ public struct AppStrings: Sendable {
     public let noDislikes: String
     public let cacheSection: String
     public let clearCache: String
+    public let legacyMigrationHeader: String
     public let legacyMigrationTitle: String
 
     public static func forLanguage(_ lang: AppLanguage) -> AppStrings {
@@ -204,6 +300,19 @@ public struct AppStrings: Sendable {
         case .mg: return sourceMg
         case .local: return sourceLocal
         }
+    }
+
+    public func playModeName(_ mode: PlayMode) -> String {
+        switch mode {
+        case .listLoop: return playModeListLoop
+        case .singleLoop: return playModeSingleLoop
+        case .shuffle: return playModeShuffle
+        case .order: return playModeOrder
+        }
+    }
+
+    public func trackCountText(_ count: Int) -> String {
+        "\(count) \(trackCountUnit)"
     }
 
     public static let zhHans = AppStrings(
@@ -291,6 +400,96 @@ public struct AppStrings: Sendable {
         sleepTimerAfterTrackToast: "将在当前歌曲播完后停止播放",
         coverTab: "封面",
         lyricsTab: "歌词",
+        playModeListLoop: "列表循环",
+        playModeSingleLoop: "单曲循环",
+        playModeShuffle: "随机播放",
+        playModeOrder: "顺序播放",
+        previousTrack: "上一首",
+        nextTrack: "下一首",
+        openNowPlaying: "展开播放页",
+        closeNowPlaying: "关闭播放页",
+        volume: "音量",
+        switchQuality: "切换音质",
+        playbackSpeed: "播放倍速",
+        toggleTranslation: "显示/隐藏翻译歌词",
+        toggleRomaji: "显示/隐藏罗马音歌词",
+        lyricDelay: "歌词延后 0.5 秒",
+        lyricAdvance: "歌词提前 0.5 秒",
+        lyricOffsetReset: "点击重置歌词时间偏移",
+        decreaseFontSize: "减小字号",
+        increaseFontSize: "增大字号",
+        snapToTop: "贴顶固定到屏幕最上方",
+        pinTop: "置顶到最前方",
+        unpinTop: "已置顶（点击取消置顶）",
+        lockDesktopLyric: "锁定歌词（鼠标穿透，可在菜单栏或设置中解锁）",
+        lyricStyleSettings: "样式与时间偏移设置",
+        clearSearch: "清空搜索",
+        deleteUserApi: "删除此音源",
+        dragToReorderPlaylist: "按住拖动可调整歌单顺序",
+        showSecret: "显示",
+        hideSecret: "隐藏",
+        notPlaying: "未在播放",
+        searchingAllSources: "正在全网搜索...",
+        loadMore: "加载更多",
+        leaderboardCategories: "榜单分类",
+        loadingLeaderboard: "正在加载榜单...",
+        loadingPlaylists: "正在加载歌单...",
+        trackCountUnit: "首歌曲",
+        sortLabel: "排序",
+        sortHot: "最热",
+        sortNew: "最新",
+        playlistCreator: "创建者",
+        noPlayHistory: "暂无播放记录",
+        emptyPlaylistHint: "可以从搜索、榜单添加歌曲，或导入本地音乐文件夹",
+        qualityLabel: "音质",
+        lyricBadgeShort: "词",
+        transBadgeShort: "译",
+        romajiBadgeShort: "音",
+        menuPlaybackControl: "播放控制",
+        menuShowMainWindow: "显示主窗口",
+        menuLockDesktopLyric: "锁定桌面歌词",
+        menuUnlockDesktopLyric: "解锁桌面歌词",
+        menuQuitApp: "退出 LX Music Me",
+        legacyChooseDir: "选择目录",
+        legacyOneClickImport: "一键导入",
+        legacyDetectedDir: "已检测到原版数据目录",
+        legacyNotDetectedDir: "未检测到默认原版目录，可手动选择 LxDatas 文件夹",
+        legacyReadOnlyNote: "只读导入歌单、收藏、自定义音源、音质/代理/同步设置与搜索历史，不会修改原版数据。",
+        legacyMobileNote: "可手动选择从电脑导出的 LxDatas 文件夹，只读导入歌单、收藏、自定义音源与设置。",
+        userApiQuickJsDesc: "基于内置 QuickJS 引擎运行，支持市面上标准 .js 音源脚本",
+        userApiEmptyHint: "尚未导入自定义音源。请点击右上角导入 .js 脚本以启用在线歌曲播放与下载。",
+        userApiSupportedSources: "支持源",
+        userApiUrlImportTitle: "在线导入自定义音源脚本",
+        userApiUrlPlaceholder: "请输入 .js 脚本直链 URL (https://...)",
+        appIconRealtimeDesc: "应用图标（实时切换 Dock 图标）",
+        backupSectionTitle: "全量配置备份与恢复",
+        backupSummaryDesc: "全量备份包含：全部歌单与收藏、自定义音源脚本、所有偏好设置、黑名单及搜索/播放历史",
+        backupSaveConfig: "保存配置",
+        backupSyncing: "正在同步备份数据...",
+        backupRestoreBtn: "从备份恢复",
+        backupNowBtn: "立即备份",
+        backupLocalTab: "本地文件",
+        backupS3Tab: "S3 存储",
+        backupLocalSubtitle: "导出或导入本地 JSON 备份文件，适合离线归档与手动迁移",
+        backupICloudSubtitle: "自动读写 iCloud 云盘/LXMusicMe/ 目录，Mac 与 iPhone 无缝同步",
+        backupWebDAVSubtitle: "支持坚果云、Nextcloud、Alist、群晖等标准 WebDAV 服务",
+        backupS3Subtitle: "兼容 AWS S3、Cloudflare R2、MinIO、阿里云 OSS、腾讯云 COS",
+        backupGDriveSubtitle: "通过 Google Drive REST API v3 在个人云盘读写备份文件",
+        backupOneDriveSubtitle: "通过 Microsoft Graph API 在 OneDrive /LXMusicMe/ 目录读写备份",
+        backupLocalHint: "点击右下角「立即备份」选择保存位置，或点击「从备份恢复」选择已有的 .json 备份文件。",
+        backupICloudConnected: "iCloud Drive 已连接（目录：iCloud 云盘/LXMusicMe/）",
+        backupICloudMissing: "未检测到 iCloud Drive 目录，请在系统设置中开启 iCloud 云盘",
+        backupFileNameLabel: "备份文件名",
+        backupServerUrlLabel: "服务地址",
+        backupUsernameLabel: "账号 / 邮箱",
+        backupUsernamePlaceholder: "请输入 WebDAV 用户名",
+        backupPasswordLabel: "应用密码",
+        backupPasswordPlaceholder: "请输入 WebDAV 密码或应用专用密码",
+        backupBucketPlaceholder: "存储桶名称",
+        backupObjectKeyLabel: "对象路径",
+        backupPathStyleLabel: "路径风格",
+        backupPathStyleToggle: "启用 Path-Style（Cloudflare R2 / MinIO 推荐开启）",
+        backupRegionPlaceholder: "auto 或 us-east-1",
         languageSection: "语言 / Language",
         languageLabel: "界面语言",
         appearanceSection: "外观与主题",
@@ -301,6 +500,7 @@ public struct AppStrings: Sendable {
         autoSwitchSource: "自动跨平台换源（当某平台无版权或解析失败时）",
         showTranslation: "显示翻译歌词",
         showRomaji: "显示罗马音歌词",
+        userApiHeader: "自定义音源",
         userApiSection: "自定义音源 (LX Music v2 脚本)",
         importLocalJs: "导入本地 .js 音源",
         importFromUrl: "在线链接导入",
@@ -344,6 +544,7 @@ public struct AppStrings: Sendable {
         noDislikes: "暂无黑名单规则",
         cacheSection: "数据与缓存",
         clearCache: "清理歌词与链接缓存",
+        legacyMigrationHeader: "原版配置迁移",
         legacyMigrationTitle: "从原版 LX Music 一键迁移"
     )
 
@@ -432,6 +633,96 @@ public struct AppStrings: Sendable {
         sleepTimerAfterTrackToast: "將在目前歌曲播完後停止播放",
         coverTab: "封面",
         lyricsTab: "歌詞",
+        playModeListLoop: "列表循環",
+        playModeSingleLoop: "單曲循環",
+        playModeShuffle: "隨機播放",
+        playModeOrder: "順序播放",
+        previousTrack: "上一首",
+        nextTrack: "下一首",
+        openNowPlaying: "展開播放頁",
+        closeNowPlaying: "關閉播放頁",
+        volume: "音量",
+        switchQuality: "切換音質",
+        playbackSpeed: "播放倍速",
+        toggleTranslation: "顯示/隱藏翻譯歌詞",
+        toggleRomaji: "顯示/隱藏羅馬音歌詞",
+        lyricDelay: "歌詞延後 0.5 秒",
+        lyricAdvance: "歌詞提前 0.5 秒",
+        lyricOffsetReset: "點擊重設歌詞時間偏移",
+        decreaseFontSize: "減小字體",
+        increaseFontSize: "增大字體",
+        snapToTop: "貼頂固定到螢幕最上方",
+        pinTop: "置頂到最前方",
+        unpinTop: "已置頂（點擊取消置頂）",
+        lockDesktopLyric: "鎖定歌詞（滑鼠穿透，可在選單列或設定中解鎖）",
+        lyricStyleSettings: "樣式與時間偏移設定",
+        clearSearch: "清空搜尋",
+        deleteUserApi: "刪除此音源",
+        dragToReorderPlaylist: "按住拖曳可調整歌單順序",
+        showSecret: "顯示",
+        hideSecret: "隱藏",
+        notPlaying: "未在播放",
+        searchingAllSources: "正在全網搜尋...",
+        loadMore: "載入更多",
+        leaderboardCategories: "榜單分類",
+        loadingLeaderboard: "正在載入榜單...",
+        loadingPlaylists: "正在載入歌單...",
+        trackCountUnit: "首歌曲",
+        sortLabel: "排序",
+        sortHot: "最熱",
+        sortNew: "最新",
+        playlistCreator: "建立者",
+        noPlayHistory: "暫無播放紀錄",
+        emptyPlaylistHint: "可以從搜尋、榜單加入歌曲，或匯入本機音樂資料夾",
+        qualityLabel: "音質",
+        lyricBadgeShort: "詞",
+        transBadgeShort: "譯",
+        romajiBadgeShort: "音",
+        menuPlaybackControl: "播放控制",
+        menuShowMainWindow: "顯示主視窗",
+        menuLockDesktopLyric: "鎖定桌面歌詞",
+        menuUnlockDesktopLyric: "解鎖桌面歌詞",
+        menuQuitApp: "結束 LX Music Me",
+        legacyChooseDir: "選擇目錄",
+        legacyOneClickImport: "一鍵匯入",
+        legacyDetectedDir: "已偵測到原版資料目錄",
+        legacyNotDetectedDir: "未偵測到預設原版目錄，可手動選擇 LxDatas 資料夾",
+        legacyReadOnlyNote: "唯讀匯入歌單、收藏、自訂音源、音質/代理/同步設定與搜尋紀錄，不會修改原版資料。",
+        legacyMobileNote: "可手動選擇從電腦匯出的 LxDatas 資料夾，唯讀匯入歌單、收藏、自訂音源與設定。",
+        userApiQuickJsDesc: "基於內建 QuickJS 引擎執行，支援市面上標準 .js 音源腳本",
+        userApiEmptyHint: "尚未匯入自訂音源。請點擊右上角匯入 .js 腳本以啟用線上歌曲播放與下載。",
+        userApiSupportedSources: "支援來源",
+        userApiUrlImportTitle: "線上匯入自訂音源腳本",
+        userApiUrlPlaceholder: "請輸入 .js 腳本直鏈 URL (https://...)",
+        appIconRealtimeDesc: "應用程式圖示（即時切換 Dock 圖示）",
+        backupSectionTitle: "全量設定備份與還原",
+        backupSummaryDesc: "全量備份包含：全部歌單與收藏、自訂音源腳本、所有偏好設定、黑名單及搜尋/播放紀錄",
+        backupSaveConfig: "儲存設定",
+        backupSyncing: "正在同步備份資料...",
+        backupRestoreBtn: "從備份還原",
+        backupNowBtn: "立即備份",
+        backupLocalTab: "本機檔案",
+        backupS3Tab: "S3 儲存",
+        backupLocalSubtitle: "匯出或匯入本機 JSON 備份檔案，適合離線封存與手動遷移",
+        backupICloudSubtitle: "自動讀寫 iCloud 雲碟/LXMusicMe/ 目錄，Mac 與 iPhone 無縫同步",
+        backupWebDAVSubtitle: "支援堅果雲、Nextcloud、Alist、群暉等標準 WebDAV 服務",
+        backupS3Subtitle: "相容 AWS S3、Cloudflare R2、MinIO、阿里雲 OSS、騰訊雲 COS",
+        backupGDriveSubtitle: "透過 Google Drive REST API v3 在個人雲端硬碟讀寫備份檔案",
+        backupOneDriveSubtitle: "透過 Microsoft Graph API 在 OneDrive /LXMusicMe/ 目錄讀寫備份",
+        backupLocalHint: "點擊右下角「立即備份」選擇儲存位置，或點擊「從備份還原」選擇已有的 .json 備份檔案。",
+        backupICloudConnected: "iCloud Drive 已連線（目錄：iCloud 雲碟/LXMusicMe/）",
+        backupICloudMissing: "未偵測到 iCloud Drive 目錄，請在系統設定中開啟 iCloud 雲碟",
+        backupFileNameLabel: "備份檔名",
+        backupServerUrlLabel: "服務位址",
+        backupUsernameLabel: "帳號 / 信箱",
+        backupUsernamePlaceholder: "請輸入 WebDAV 使用者名稱",
+        backupPasswordLabel: "應用程式密碼",
+        backupPasswordPlaceholder: "請輸入 WebDAV 密碼或應用程式專用密碼",
+        backupBucketPlaceholder: "儲存桶名稱",
+        backupObjectKeyLabel: "物件路徑",
+        backupPathStyleLabel: "路徑風格",
+        backupPathStyleToggle: "啟用 Path-Style（Cloudflare R2 / MinIO 建議開啟）",
+        backupRegionPlaceholder: "auto 或 us-east-1",
         languageSection: "語言 / Language",
         languageLabel: "介面語言",
         appearanceSection: "外觀與主題",
@@ -442,6 +733,7 @@ public struct AppStrings: Sendable {
         autoSwitchSource: "自動跨平台換源（當某平台無版權或解析失敗時）",
         showTranslation: "顯示翻譯歌詞",
         showRomaji: "顯示羅馬音歌詞",
+        userApiHeader: "自訂音源",
         userApiSection: "自訂音源 (LX Music v2 腳本)",
         importLocalJs: "匯入本機 .js 音源",
         importFromUrl: "線上連結匯入",
@@ -485,6 +777,7 @@ public struct AppStrings: Sendable {
         noDislikes: "暫無黑名單規則",
         cacheSection: "資料與快取",
         clearCache: "清理歌詞與連結快取",
+        legacyMigrationHeader: "原版設定遷移",
         legacyMigrationTitle: "從原版 LX Music 一鍵遷移"
     )
 
@@ -573,6 +866,96 @@ public struct AppStrings: Sendable {
         sleepTimerAfterTrackToast: "Playback will stop after current track",
         coverTab: "Cover",
         lyricsTab: "Lyrics",
+        playModeListLoop: "Repeat All",
+        playModeSingleLoop: "Repeat One",
+        playModeShuffle: "Shuffle",
+        playModeOrder: "Play in Order",
+        previousTrack: "Previous Track",
+        nextTrack: "Next Track",
+        openNowPlaying: "Open Now Playing",
+        closeNowPlaying: "Close Now Playing",
+        volume: "Volume",
+        switchQuality: "Switch Quality",
+        playbackSpeed: "Playback Speed",
+        toggleTranslation: "Toggle Translation",
+        toggleRomaji: "Toggle Romaji",
+        lyricDelay: "Delay Lyrics 0.5s",
+        lyricAdvance: "Advance Lyrics 0.5s",
+        lyricOffsetReset: "Reset Lyric Offset",
+        decreaseFontSize: "Decrease Font Size",
+        increaseFontSize: "Increase Font Size",
+        snapToTop: "Snap to Top",
+        pinTop: "Pin on Top",
+        unpinTop: "Pinned (Click to Unpin)",
+        lockDesktopLyric: "Lock Lyrics (Click-Through; Unlock in Menu Bar or Settings)",
+        lyricStyleSettings: "Style & Sync Offset",
+        clearSearch: "Clear Search",
+        deleteUserApi: "Delete Source",
+        dragToReorderPlaylist: "Drag to Reorder Playlist",
+        showSecret: "Show",
+        hideSecret: "Hide",
+        notPlaying: "Not Playing",
+        searchingAllSources: "Searching...",
+        loadMore: "Load More",
+        leaderboardCategories: "Charts",
+        loadingLeaderboard: "Loading chart...",
+        loadingPlaylists: "Loading playlists...",
+        trackCountUnit: "tracks",
+        sortLabel: "Sort",
+        sortHot: "Popular",
+        sortNew: "Newest",
+        playlistCreator: "By",
+        noPlayHistory: "No Play History",
+        emptyPlaylistHint: "Add tracks from Search or Charts, or import a local music folder",
+        qualityLabel: "Quality",
+        lyricBadgeShort: "Lrc",
+        transBadgeShort: "Tr",
+        romajiBadgeShort: "Ro",
+        menuPlaybackControl: "Playback",
+        menuShowMainWindow: "Show Main Window",
+        menuLockDesktopLyric: "Lock Desktop Lyrics",
+        menuUnlockDesktopLyric: "Unlock Desktop Lyrics",
+        menuQuitApp: "Quit LX Music Me",
+        legacyChooseDir: "Choose Folder",
+        legacyOneClickImport: "Import Now",
+        legacyDetectedDir: "Detected legacy data folder",
+        legacyNotDetectedDir: "Legacy folder not detected; choose LxDatas manually",
+        legacyReadOnlyNote: "Read-only import of playlists, favorites, custom sources, playback/proxy/sync settings, and search history. Original data is untouched.",
+        legacyMobileNote: "Select an exported LxDatas folder to import playlists, favorites, custom sources, and settings (read-only).",
+        userApiQuickJsDesc: "Powered by built-in QuickJS engine; supports standard LX Music v2 .js scripts",
+        userApiEmptyHint: "No custom music source yet. Import a .js script above to enable online playback & downloads.",
+        userApiSupportedSources: "Sources",
+        userApiUrlImportTitle: "Import Custom Source from URL",
+        userApiUrlPlaceholder: "Direct .js script URL (https://...)",
+        appIconRealtimeDesc: "App Icon (updates Dock icon immediately)",
+        backupSectionTitle: "Full Backup & Restore",
+        backupSummaryDesc: "Includes all playlists, favorites, custom source scripts, preferences, dislikes, and search/play history",
+        backupSaveConfig: "Save Config",
+        backupSyncing: "Syncing backup...",
+        backupRestoreBtn: "Restore",
+        backupNowBtn: "Back Up Now",
+        backupLocalTab: "Local File",
+        backupS3Tab: "S3 Storage",
+        backupLocalSubtitle: "Export or import a local JSON backup for offline archival or manual migration",
+        backupICloudSubtitle: "Auto-sync via iCloud Drive/LXMusicMe/ across Mac and iPhone",
+        backupWebDAVSubtitle: "Supports Jianguoyun, Nextcloud, Alist, Synology, and standard WebDAV",
+        backupS3Subtitle: "Compatible with AWS S3, Cloudflare R2, MinIO, Aliyun OSS, Tencent COS",
+        backupGDriveSubtitle: "Read & write backup files in Google Drive via REST API v3",
+        backupOneDriveSubtitle: "Read & write backups in OneDrive /LXMusicMe/ via Microsoft Graph API",
+        backupLocalHint: "Click 'Back Up Now' to save a JSON file, or 'Restore' to import an existing backup.",
+        backupICloudConnected: "iCloud Drive connected (Folder: iCloud Drive/LXMusicMe/)",
+        backupICloudMissing: "iCloud Drive not found. Please enable iCloud Drive in System Settings",
+        backupFileNameLabel: "File Name",
+        backupServerUrlLabel: "Server URL",
+        backupUsernameLabel: "Username",
+        backupUsernamePlaceholder: "WebDAV username or email",
+        backupPasswordLabel: "Password",
+        backupPasswordPlaceholder: "WebDAV password or app-specific password",
+        backupBucketPlaceholder: "Bucket name",
+        backupObjectKeyLabel: "Object Key",
+        backupPathStyleLabel: "Path Style",
+        backupPathStyleToggle: "Enable Path-Style (recommended for Cloudflare R2 / MinIO)",
+        backupRegionPlaceholder: "auto or us-east-1",
         languageSection: "Language",
         languageLabel: "App Language",
         appearanceSection: "Appearance & Theme",
@@ -583,6 +966,7 @@ public struct AppStrings: Sendable {
         autoSwitchSource: "Auto cross-source fallback when unavailable",
         showTranslation: "Show translated lyrics",
         showRomaji: "Show romaji lyrics",
+        userApiHeader: "Custom Sources",
         userApiSection: "Custom Music Sources (LX Music v2)",
         importLocalJs: "Import Local .js",
         importFromUrl: "Import from URL",
@@ -626,6 +1010,7 @@ public struct AppStrings: Sendable {
         noDislikes: "No disliked rules",
         cacheSection: "Data & Cache",
         clearCache: "Clear Lyric & URL Cache",
+        legacyMigrationHeader: "Legacy Migration",
         legacyMigrationTitle: "Migrate from Original LX Music"
     )
 }

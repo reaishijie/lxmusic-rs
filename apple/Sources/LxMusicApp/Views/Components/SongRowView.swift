@@ -93,7 +93,7 @@ public struct SongRowView: View {
                 }
 
                 HStack(spacing: 6) {
-                    Text(track.singer.isEmpty ? "未知歌手" : track.singer)
+                    Text(track.singer.isEmpty ? s.unknownArtist : track.singer)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -142,7 +142,7 @@ public struct SongRowView: View {
                 }
                 .buttonStyle(.plain)
                 .pointingHandCursor()
-                .help(isCurrent && appState.player.isPlaying ? "暂停" : "播放")
+                .help(isCurrent && appState.player.isPlaying ? s.pause : s.play)
                 #endif
 
                 Button {
@@ -158,7 +158,7 @@ public struct SongRowView: View {
                 }
                 .buttonStyle(.plain)
                 .pointingHandCursor()
-                .help(isLoved ? "取消收藏" : "收藏")
+                .help(isLoved ? s.unfavorite : s.favorite)
 
                 Menu {
                     Button {
@@ -221,7 +221,7 @@ public struct SongRowView: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .pointingHandCursor()
-                .help("更多操作")
+                .help(s.moreActions)
             }
         }
         .padding(.vertical, 6)

@@ -172,7 +172,7 @@ public struct MyPlaylistsView: View {
                                             Button(role: .destructive) {
                                                 appState.deletePlaylist(id: pl.id)
                                             } label: {
-                                                Label("删除歌单", systemImage: "trash")
+                                                Label(s.deletePlaylist, systemImage: "trash")
                                             }
                                         }
                                 }
@@ -332,7 +332,7 @@ public struct MyPlaylistsView: View {
                     Text(title)
                         .font(.headline)
                         .lineLimit(1)
-                    Text("共 \(displayedTracks.count) 首歌曲")
+                    Text(s.trackCountText(displayedTracks.count))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -376,9 +376,9 @@ public struct MyPlaylistsView: View {
             if displayedTracks.isEmpty {
                 Spacer()
                 ContentUnavailableView(
-                    showHistoryMode ? "暂无播放记录" : s.emptyPlaylist,
+                    showHistoryMode ? s.noPlayHistory : s.emptyPlaylist,
                     systemImage: "music.note",
-                    description: Text("可以从搜索、榜单添加歌曲，或导入本地音乐文件夹")
+                    description: Text(s.emptyPlaylistHint)
                 )
                 Spacer()
             } else {
@@ -448,7 +448,7 @@ public struct MyPlaylistsView: View {
             appState.loadPlaylistTracks(pl.id)
         }
         .pointingHandCursor()
-        .help(isDraggable ? "按住拖动可调整歌单顺序" : "")
+        .help(isDraggable ? appState.strings.dragToReorderPlaylist : "")
     }
 }
 

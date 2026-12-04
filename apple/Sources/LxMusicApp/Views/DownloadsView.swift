@@ -87,7 +87,7 @@ public struct DownloadsView: View {
                     LazyVStack(spacing: 2) {
                         if !activeTasks.isEmpty {
                             HStack {
-                                Text("进行中 / 未完成 (\(activeTasks.count))")
+                                Text("\(s.inProgress) (\(activeTasks.count))")
                                     .font(.caption.bold())
                                     .foregroundStyle(.secondary)
                                 Spacer()
@@ -123,7 +123,7 @@ public struct DownloadsView: View {
                                     Spacer()
 
                                     if task.status == .Failed {
-                                        Button("重试") {
+                                        Button(s.retry) {
                                             appState.startDownload(task.track, quality: task.quality)
                                         }
                                         .buttonStyle(.bordered)
@@ -140,6 +140,7 @@ public struct DownloadsView: View {
                                     .buttonStyle(.plain)
                                     .foregroundStyle(.secondary)
                                     .pointingHandCursor()
+                                    .help(s.deleteDownloadRecord)
                                 }
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
@@ -152,7 +153,7 @@ public struct DownloadsView: View {
                         if !completedTasks.isEmpty {
                             if !activeTasks.isEmpty {
                                 HStack {
-                                    Text("已下载 (\(completedTasks.count))")
+                                    Text("\(s.downloaded) (\(completedTasks.count))")
                                         .font(.caption.bold())
                                         .foregroundStyle(.secondary)
                                     Spacer()
@@ -169,7 +170,7 @@ public struct DownloadsView: View {
                                     onPlay: { playDownload(task) },
                                     onRemoveFromPlaylist: { appState.deleteDownload(task.id) },
                                     downloadedFilePath: task.file_path,
-                                    customRemoveLabel: "删除下载记录"
+                                    customRemoveLabel: s.deleteDownloadRecord
                                 )
                             }
                         }

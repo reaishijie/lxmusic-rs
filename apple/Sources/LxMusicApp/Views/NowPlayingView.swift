@@ -71,7 +71,7 @@ public struct NowPlayingView: View {
             .buttonStyle(.plain)
             .pointingHandCursor()
             .keyboardShortcut(.escape, modifiers: [])
-            .help("关闭播放页 (Esc)")
+            .help("\(appState.strings.closeNowPlaying) (Esc)")
 
             Spacer(minLength: 4)
 
@@ -94,7 +94,7 @@ public struct NowPlayingView: View {
                     state.settings.show_translation.toggle()
                     appState.saveSettings()
                 } label: {
-                    Text("译")
+                    Text(appState.strings.transBadgeShort)
                         .font(.caption.bold())
                         .padding(.horizontal, 7)
                         .padding(.vertical, 4)
@@ -102,12 +102,14 @@ public struct NowPlayingView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 5))
                 }
                 .buttonStyle(.plain)
+                .pointingHandCursor()
+                .help(appState.strings.toggleTranslation)
 
                 Button {
                     state.settings.show_romaji.toggle()
                     appState.saveSettings()
                 } label: {
-                    Text("音")
+                    Text(appState.strings.romajiBadgeShort)
                         .font(.caption.bold())
                         .padding(.horizontal, 7)
                         .padding(.vertical, 4)
@@ -115,6 +117,8 @@ public struct NowPlayingView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 5))
                 }
                 .buttonStyle(.plain)
+                .pointingHandCursor()
+                .help(appState.strings.toggleRomaji)
             }
         }
         .foregroundStyle(.white)
@@ -256,7 +260,7 @@ public struct NowPlayingView: View {
                     }
                 }
             } label: {
-                Label(player.resolvedQuality?.badgeText ?? "音质", systemImage: "hifispeaker.fill")
+                Label(player.resolvedQuality?.badgeText ?? appState.strings.qualityLabel, systemImage: "hifispeaker.fill")
                     .font(.caption)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
@@ -266,6 +270,7 @@ public struct NowPlayingView: View {
             #if os(macOS)
             .menuStyle(.borderlessButton)
             #endif
+            .help(appState.strings.switchQuality)
 
             // Playback Rate
             Menu {
@@ -285,6 +290,7 @@ public struct NowPlayingView: View {
             #if os(macOS)
             .menuStyle(.borderlessButton)
             #endif
+            .help(appState.strings.playbackSpeed)
 
             // Sleep Timer
             Button {
@@ -302,6 +308,7 @@ public struct NowPlayingView: View {
             }
             .buttonStyle(.plain)
             .pointingHandCursor()
+            .help(appState.strings.sleepTimer)
         }
         .foregroundStyle(.white)
     }
@@ -320,7 +327,7 @@ public struct NowPlayingView: View {
             }
             .buttonStyle(.plain)
             .pointingHandCursor()
-            .help("歌词延后 0.5 秒")
+            .help(appState.strings.lyricDelay)
 
             Button {
                 player.resetLyricOffset()
@@ -335,7 +342,7 @@ public struct NowPlayingView: View {
             }
             .buttonStyle(.plain)
             .pointingHandCursor()
-            .help("点击重置歌词时间偏移")
+            .help(appState.strings.lyricOffsetReset)
 
             Button {
                 player.adjustLyricOffset(by: 500)
@@ -349,7 +356,7 @@ public struct NowPlayingView: View {
             }
             .buttonStyle(.plain)
             .pointingHandCursor()
-            .help("歌词提前 0.5 秒")
+            .help(appState.strings.lyricAdvance)
         }
         .foregroundStyle(.white)
     }
@@ -476,28 +483,43 @@ public struct NowPlayingView: View {
                     Image(systemName: player.playMode.iconName)
                         .font(.system(size: AppIconSize.nowPlayingControl))
                         .frame(width: AppIconSize.nowPlayingControlBox, height: AppIconSize.nowPlayingControlBox)
+                        .contentShape(Rectangle())
                 }
+                .help(appState.strings.playModeName(player.playMode))
+
                 Button { Task { await player.playPrevious() } } label: {
                     Image(systemName: "backward.fill")
                         .font(.system(size: AppIconSize.nowPlayingControl))
                         .frame(width: AppIconSize.nowPlayingControlBox, height: AppIconSize.nowPlayingControlBox)
+                        .contentShape(Rectangle())
                 }
+                .help("\(appState.strings.previousTrack) (⌘←)")
+
                 Button { player.togglePlayPause() } label: {
                     Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                         .font(.system(size: AppIconSize.nowPlayingPrimary))
+                        .contentShape(Circle())
                 }
+                .help("\(player.isPlaying ? appState.strings.pause : appState.strings.play) (⌘Space)")
+
                 Button { Task { await player.playNext() } } label: {
                     Image(systemName: "forward.fill")
                         .font(.system(size: AppIconSize.nowPlayingControl))
                         .frame(width: AppIconSize.nowPlayingControlBox, height: AppIconSize.nowPlayingControlBox)
+                        .contentShape(Rectangle())
                 }
+                .help("\(appState.strings.nextTrack) (⌘→)")
+
                 if let track = player.currentTrack {
+                    let loved = appState.lovedTrackIds.contains(track.id)
                     Button { appState.toggleLove(track) } label: {
-                        Image(systemName: appState.lovedTrackIds.contains(track.id) ? "heart.fill" : "heart")
+                        Image(systemName: loved ? "heart.fill" : "heart")
                             .font(.system(size: AppIconSize.nowPlayingControl))
                             .frame(width: AppIconSize.nowPlayingControlBox, height: AppIconSize.nowPlayingControlBox)
-                            .foregroundStyle(appState.lovedTrackIds.contains(track.id) ? .pink : .white)
+                            .foregroundStyle(loved ? .pink : .white)
+                            .contentShape(Rectangle())
                     }
+                    .help(loved ? appState.strings.unfavorite : appState.strings.favorite)
                 }
             }
             .buttonStyle(.plain)

@@ -61,14 +61,14 @@ public struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(s.legacyMigrationTitle)
                             .font(.headline)
-                        Text("可手动选择从电脑导出的 LxDatas 文件夹，只读导入歌单、收藏、自定义音源与设置。")
+                        Text(s.legacyMobileNote)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     if appState.isImportingLegacy {
                         ProgressView().controlSize(.small)
                     } else {
-                        Button("选择目录") {
+                        Button(s.legacyChooseDir) {
                             showLegacyDirImporter = true
                         }
                         .buttonStyle(.bordered)
@@ -81,17 +81,17 @@ public struct SettingsView: View {
                         Text(s.legacyMigrationTitle)
                             .font(.headline)
                         if let dir = appState.detectedLegacyDir {
-                            Text("已检测到原版数据目录：\(dir)")
+                            Text("\(s.legacyDetectedDir)：\(dir)")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         } else {
-                            Text("未检测到默认原版目录，可手动选择 LxDatas 文件夹")
+                            Text(s.legacyNotDetectedDir)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
-                        Text("只读导入歌单、收藏、自定义音源、音质/代理/同步设置与搜索历史，不会修改原版数据。")
+                        Text(s.legacyReadOnlyNote)
                             .font(.caption2)
                             .foregroundStyle(.tertiary)
                     }
@@ -104,13 +104,13 @@ public struct SettingsView: View {
                             Button {
                                 Task { await appState.importLegacyLxData() }
                             } label: {
-                                Label("一键导入", systemImage: "square.and.arrow.down.on.square")
+                                Label(s.legacyOneClickImport, systemImage: "square.and.arrow.down.on.square")
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(appState.theme.accent)
                         }
 
-                        Button("选择目录") {
+                        Button(s.legacyChooseDir) {
                             showLegacyDirImporter = true
                         }
                         .buttonStyle(.bordered)
@@ -119,7 +119,7 @@ public struct SettingsView: View {
                 .padding(.vertical, 4)
                 #endif
             } header: {
-                Text("原版配置迁移")
+                Text(s.legacyMigrationHeader)
             }
 
             // 1. Custom User APIs (Core LX Music Feature)
@@ -127,9 +127,9 @@ public struct SettingsView: View {
                 #if os(iOS)
                 VStack(alignment: .leading, spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("自定义音源脚本（兼容 LX Music v2）")
+                        Text(s.userApiSection)
                             .font(.headline)
-                        Text("基于内置 QuickJS 引擎运行，支持市面上标准 .js 音源脚本")
+                        Text(s.userApiQuickJsDesc)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -137,7 +137,7 @@ public struct SettingsView: View {
                         Button {
                             showScriptImporter = true
                         } label: {
-                            Label("导入本地脚本", systemImage: "doc.badge.plus")
+                            Label(s.importLocalJs, systemImage: "doc.badge.plus")
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
@@ -146,7 +146,7 @@ public struct SettingsView: View {
                         Button {
                             showUrlImportSheet = true
                         } label: {
-                            Label("在线导入", systemImage: "link")
+                            Label(s.importFromUrl, systemImage: "link")
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
@@ -155,9 +155,9 @@ public struct SettingsView: View {
                 #else
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("自定义音源脚本（兼容 LX Music v2）")
+                        Text(s.userApiSection)
                             .font(.headline)
-                        Text("基于内置 QuickJS 引擎运行，支持市面上标准 .js 音源脚本")
+                        Text(s.userApiQuickJsDesc)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -165,7 +165,7 @@ public struct SettingsView: View {
                     Button {
                         showScriptImporter = true
                     } label: {
-                        Label("导入本地脚本", systemImage: "doc.badge.plus")
+                        Label(s.importLocalJs, systemImage: "doc.badge.plus")
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(appState.theme.accent)
@@ -173,14 +173,14 @@ public struct SettingsView: View {
                     Button {
                         showUrlImportSheet = true
                     } label: {
-                        Label("在线导入", systemImage: "link")
+                        Label(s.importFromUrl, systemImage: "link")
                     }
                     .buttonStyle(.bordered)
                 }
                 #endif
 
                 if appState.userApis.isEmpty {
-                    Text("尚未导入自定义音源。请点击右上角导入 .js 脚本以启用在线歌曲播放与下载。")
+                    Text(s.userApiEmptyHint)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 6)
@@ -207,7 +207,7 @@ public struct SettingsView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 if !api.capabilities.isEmpty {
-                                    Text("支持源: " + api.capabilities.map(\.source).joined(separator: ", ").uppercased())
+                                    Text("\(s.userApiSupportedSources): " + api.capabilities.map(\.source).joined(separator: ", ").uppercased())
                                         .font(.caption2)
                                         .foregroundStyle(appState.theme.accent)
                                 }
@@ -216,7 +216,7 @@ public struct SettingsView: View {
                             Spacer()
 
                             if !api.enabled {
-                                Button("启用") {
+                                Button(s.enableBtn) {
                                     Task { await appState.activateUserApi(api.id) }
                                 }
                                 .buttonStyle(.bordered)
@@ -229,30 +229,32 @@ public struct SettingsView: View {
                             }
                             .buttonStyle(.plain)
                             .foregroundStyle(.secondary)
+                            .pointingHandCursor()
+                            .help(s.deleteUserApi)
                         }
                         .padding(.vertical, 4)
                     }
                 }
             } header: {
-                Text("自定义音源")
+                Text(s.userApiHeader)
             }
 
             // 2. Playback & Quality
-            Section("播放与音质") {
-                Picker("首选音质", selection: $state.settings.preferred_quality) {
+            Section(s.playbackSection) {
+                Picker(s.preferredQuality, selection: $state.settings.preferred_quality) {
                     ForEach(Quality.allCases) { q in
                         Text(q.displayName).tag(q)
                     }
                 }
                 .onChange(of: state.settings.preferred_quality) { _, _ in appState.saveSettings() }
 
-                Toggle("播放失败时自动跨平台换源", isOn: $state.settings.auto_switch_source)
+                Toggle(s.autoSwitchSource, isOn: $state.settings.auto_switch_source)
                     .onChange(of: state.settings.auto_switch_source) { _, _ in appState.saveSettings() }
 
-                Toggle("显示翻译歌词", isOn: $state.settings.show_translation)
+                Toggle(s.showTranslation, isOn: $state.settings.show_translation)
                     .onChange(of: state.settings.show_translation) { _, _ in appState.saveSettings() }
 
-                Toggle("显示罗马音歌词", isOn: $state.settings.show_romaji)
+                Toggle(s.showRomaji, isOn: $state.settings.show_romaji)
                     .onChange(of: state.settings.show_romaji) { _, _ in appState.saveSettings() }
 
                 HStack {
@@ -281,8 +283,8 @@ public struct SettingsView: View {
 
             #if os(macOS)
             // 2.5 Desktop Lyric Customization
-            Section("桌面歌词") {
-                Toggle("始终置顶在所有窗口最上方", isOn: Binding<Bool>(
+            Section(s.desktopLyricSection) {
+                Toggle(s.alwaysOnTop, isOn: Binding<Bool>(
                     get: { (state.settings.extra["lyric.alwaysOnTop"] ?? "true") == "true" },
                     set: {
                         state.settings.extra["lyric.alwaysOnTop"] = $0 ? "true" : "false"
@@ -291,14 +293,14 @@ public struct SettingsView: View {
                     }
                 ))
 
-                Toggle("锁定歌词位置（开启鼠标穿透，不遮挡点击）", isOn: $state.settings.desktop_lyric_locked)
+                Toggle(s.lockLyric, isOn: $state.settings.desktop_lyric_locked)
                     .onChange(of: state.settings.desktop_lyric_locked) { _, _ in
                         appState.saveSettings()
                         DesktopLyricPanelController.shared.applyWindowSettings(appState: appState)
                     }
 
                 HStack {
-                    Text("字号大小 (\(Int(state.settings.desktop_lyric_font_size)) pt)")
+                    Text("\(s.fontSize) (\(Int(state.settings.desktop_lyric_font_size)) pt)")
                     Spacer()
                     StyledSlider(
                         value: Binding<Double>(
@@ -314,7 +316,7 @@ public struct SettingsView: View {
                     .frame(width: 210)
                 }
 
-                Picker("字体样式", selection: Binding<DesktopLyricFontOption>(
+                Picker(s.fontStyle, selection: Binding<DesktopLyricFontOption>(
                     get: { DesktopLyricFontOption(rawValue: state.settings.extra["lyric.font"] ?? "") ?? .rounded },
                     set: {
                         state.settings.extra["lyric.font"] = $0.rawValue
@@ -326,7 +328,7 @@ public struct SettingsView: View {
                     }
                 }
 
-                ColorPicker("歌词颜色", selection: Binding<Color>(
+                ColorPicker(s.lyricColor, selection: Binding<Color>(
                     get: {
                         if let hex = state.settings.extra["lyric.color"], !hex.isEmpty {
                             return Color(hexString: hex, fallback: appState.theme.accent)
@@ -339,7 +341,7 @@ public struct SettingsView: View {
                     }
                 ), supportsOpacity: false)
 
-                ColorPicker("翻译颜色", selection: Binding<Color>(
+                ColorPicker(s.transColor, selection: Binding<Color>(
                     get: {
                         if let hex = state.settings.extra["lyric.transColor"], !hex.isEmpty {
                             return Color(hexString: hex, fallback: .white)
@@ -354,7 +356,7 @@ public struct SettingsView: View {
 
                 HStack {
                     let bgVal = Double(state.settings.extra["lyric.bgOpacity"] ?? "") ?? 0.22
-                    Text("背景透明度 (\(Int(bgVal * 100))%)")
+                    Text("\(s.bgOpacity) (\(Int(bgVal * 100))%)")
                     Spacer()
                     StyledSlider(
                         value: Binding<Double>(
@@ -372,7 +374,7 @@ public struct SettingsView: View {
 
                 HStack {
                     let textVal = Double(state.settings.extra["lyric.textOpacity"] ?? "") ?? 1.0
-                    Text("文字不透明度 (\(Int(textVal * 100))%)")
+                    Text("\(s.textOpacity) (\(Int(textVal * 100))%)")
                     Spacer()
                     StyledSlider(
                         value: Binding<Double>(
@@ -393,7 +395,7 @@ public struct SettingsView: View {
                     Button {
                         DesktopLyricPanelController.shared.toggle(appState: appState)
                     } label: {
-                        Label(appState.isDesktopLyricOpen ? "关闭桌面歌词窗口" : "打开桌面歌词窗口", systemImage: "text.bubble")
+                        Label(appState.isDesktopLyricOpen ? s.closeDesktopLyric : s.openDesktopLyric, systemImage: "text.bubble")
                     }
                     .buttonStyle(.bordered)
                 }
@@ -442,7 +444,7 @@ public struct SettingsView: View {
                     Divider()
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("应用图标（实时切换 Dock 图标）")
+                        Text(s.appIconRealtimeDesc)
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.secondary)
                         HStack(spacing: 14) {
@@ -863,15 +865,15 @@ public struct SettingsView: View {
         }
         .sheet(isPresented: $showUrlImportSheet) {
             VStack(spacing: 16) {
-                Text("在线导入自定义音源脚本")
+                Text(s.userApiUrlImportTitle)
                     .font(.headline)
-                TextField("", text: $importUrlText, prompt: Text("请输入 .js 脚本直链 URL (https://...)"))
+                TextField("", text: $importUrlText, prompt: Text(s.userApiUrlPlaceholder))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                 HStack {
-                    Button("取消") { showUrlImportSheet = false }
+                    Button(s.cancel) { showUrlImportSheet = false }
                     Spacer()
-                    Button("导入") {
+                    Button(s.importBtn) {
                         let url = importUrlText.trimmingCharacters(in: .whitespacesAndNewlines)
                         showUrlImportSheet = false
                         importUrlText = ""

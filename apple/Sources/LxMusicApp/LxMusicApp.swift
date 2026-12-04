@@ -57,18 +57,18 @@ struct LxMusicMeApp: App {
         #if os(macOS)
         .windowStyle(.hiddenTitleBar)
         .commands {
-            CommandMenu("播放控制") {
-                Button(appState.player.isPlaying ? "暂停" : "播放") {
+            CommandMenu(appState.strings.menuPlaybackControl) {
+                Button(appState.player.isPlaying ? appState.strings.pause : appState.strings.play) {
                     appState.player.togglePlayPause()
                 }
                 .keyboardShortcut(.space, modifiers: [.command])
 
-                Button("上一首") {
+                Button(appState.strings.previousTrack) {
                     Task { await appState.player.playPrevious() }
                 }
                 .keyboardShortcut(.leftArrow, modifiers: [.command])
 
-                Button("下一首") {
+                Button(appState.strings.nextTrack) {
                     Task { await appState.player.playNext() }
                 }
                 .keyboardShortcut(.rightArrow, modifiers: [.command])
@@ -82,20 +82,20 @@ struct LxMusicMeApp: App {
                 Text("\(track.name) - \(track.singer)")
                 Divider()
             }
-            Button("显示主窗口") {
+            Button(appState.strings.menuShowMainWindow) {
                 appDelegate.openMainWindowAction = { [openWindow] in
                     openWindow(id: "main")
                 }
                 appDelegate.reopenMainWindow()
             }
             Divider()
-            Button(appState.player.isPlaying ? "暂停" : "播放") {
+            Button(appState.player.isPlaying ? appState.strings.pause : appState.strings.play) {
                 appState.player.togglePlayPause()
             }
-            Button("上一首") {
+            Button(appState.strings.previousTrack) {
                 Task { await appState.player.playPrevious() }
             }
-            Button("下一首") {
+            Button(appState.strings.nextTrack) {
                 Task { await appState.player.playNext() }
             }
             Divider()
@@ -124,16 +124,16 @@ struct LxMusicMeApp: App {
                 }
             }
             Divider()
-            Button(appState.isDesktopLyricOpen ? "关闭桌面歌词" : "打开桌面歌词") {
+            Button(appState.isDesktopLyricOpen ? appState.strings.closeDesktopLyric : appState.strings.openDesktopLyric) {
                 DesktopLyricPanelController.shared.toggle(appState: appState)
             }
-            Button(appState.settings.desktop_lyric_locked ? "解锁桌面歌词" : "锁定桌面歌词") {
+            Button(appState.settings.desktop_lyric_locked ? appState.strings.menuUnlockDesktopLyric : appState.strings.menuLockDesktopLyric) {
                 appState.settings.desktop_lyric_locked.toggle()
                 appState.saveSettings()
                 DesktopLyricPanelController.shared.applyWindowSettings(appState: appState)
             }
             Divider()
-            Button("退出 LX Music Me") {
+            Button(appState.strings.menuQuitApp) {
                 NSApplication.shared.terminate(nil)
             }
         } label: {

@@ -160,6 +160,7 @@ public struct PlayerBarView: View {
     #if os(macOS)
     private func desktopPlayerBar(state: AppState, player: AudioPlayer) -> some View {
         @Bindable var bindableState = state
+        let s = appState.strings
         return HStack(spacing: 16) {
             // Track Info (Tap to open NowPlaying)
             Button {
@@ -184,7 +185,7 @@ public struct PlayerBarView: View {
 
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
-                            Text(player.currentTrack?.name ?? "未在播放")
+                            Text(player.currentTrack?.name ?? s.notPlaying)
                                 .font(.subheadline.weight(.semibold))
                                 .lineLimit(1)
 
@@ -200,7 +201,7 @@ public struct PlayerBarView: View {
                         }
 
                         Text(player.currentLyricText.isEmpty
-                             ? (player.currentTrack?.singer ?? "选择一首歌曲开始播放")
+                             ? (player.currentTrack?.singer ?? s.selectTrackHint)
                              : player.currentLyricText)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -208,9 +209,11 @@ public struct PlayerBarView: View {
                     }
                 }
                 .frame(minWidth: 180, maxWidth: 280, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .pointingHandCursor()
+            .help(s.openNowPlaying)
 
             Spacer()
 
@@ -223,10 +226,11 @@ public struct PlayerBarView: View {
                         .font(.system(size: AppIconSize.playerControl))
                         .foregroundStyle(.secondary)
                         .frame(width: AppIconSize.playerControlBox, height: AppIconSize.playerControlBox)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .pointingHandCursor()
-                .help(player.playMode.rawValue)
+                .help(s.playModeName(player.playMode))
 
                 Button {
                     Task { await player.playPrevious() }
@@ -234,9 +238,11 @@ public struct PlayerBarView: View {
                     Image(systemName: "backward.fill")
                         .font(.system(size: AppIconSize.playerControl))
                         .frame(width: AppIconSize.playerControlBox, height: AppIconSize.playerControlBox)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .pointingHandCursor()
+                .help("\(s.previousTrack) (⌘←)")
 
                 Button {
                     player.togglePlayPause()
@@ -251,9 +257,11 @@ public struct PlayerBarView: View {
                         }
                     }
                     .frame(width: 38, height: 38)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .pointingHandCursor()
+                .help("\(player.isPlaying ? s.pause : s.play) (⌘Space)")
 
                 Button {
                     Task { await player.playNext() }
@@ -261,9 +269,11 @@ public struct PlayerBarView: View {
                     Image(systemName: "forward.fill")
                         .font(.system(size: AppIconSize.playerControl))
                         .frame(width: AppIconSize.playerControlBox, height: AppIconSize.playerControlBox)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .pointingHandCursor()
+                .help("\(s.nextTrack) (⌘→)")
 
                 if let track = player.currentTrack {
                     let loved = appState.lovedTrackIds.contains(track.id)
@@ -274,9 +284,11 @@ public struct PlayerBarView: View {
                             .font(.system(size: AppIconSize.playerControl))
                             .foregroundStyle(loved ? .pink : .secondary)
                             .frame(width: AppIconSize.playerControlBox, height: AppIconSize.playerControlBox)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .pointingHandCursor()
+                    .help(loved ? s.unfavorite : s.favorite)
                 }
             }
 
@@ -293,6 +305,7 @@ public struct PlayerBarView: View {
                         .font(.system(size: AppIconSize.rowAction))
                         .foregroundStyle(.secondary)
                         .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
                     StyledSlider(
                         value: Binding(
                             get: { Double(player.volume) },
@@ -303,6 +316,8 @@ public struct PlayerBarView: View {
                     )
                     .frame(width: 82)
                 }
+                .contentShape(Rectangle())
+                .help("\(s.volume) \(Int((player.volume * 100).rounded()))%")
 
                 // Sleep timer button
                 Button {
@@ -329,16 +344,17 @@ public struct PlayerBarView: View {
                 Button {
                     DesktopLyricPanelController.shared.toggle(appState: appState)
                 } label: {
-                    Text("词")
+                    Text(s.lyricBadgeShort)
                         .font(.system(size: 12, weight: .bold))
-                        .frame(width: AppIconSize.playerControlBox, height: 22)
+                        .padding(.horizontal, s.lyricBadgeShort.count > 1 ? 5 : 0)
+                        .frame(minWidth: AppIconSize.playerControlBox, minHeight: 22)
                         .background(appState.isDesktopLyricOpen ? appState.theme.accent : Color.secondary.opacity(0.16))
                         .foregroundStyle(appState.isDesktopLyricOpen ? .white : .primary)
                         .clipShape(RoundedRectangle(cornerRadius: 5))
                 }
                 .buttonStyle(.plain)
                 .pointingHandCursor()
-                .help(appState.isDesktopLyricOpen ? "关闭桌面悬浮歌词" : "打开桌面悬浮歌词")
+                .help(appState.isDesktopLyricOpen ? s.closeDesktopLyric : s.openDesktopLyric)
 
                 Button {
                     state.showQueueSheet.toggle()
@@ -349,7 +365,7 @@ public struct PlayerBarView: View {
                 }
                 .buttonStyle(.plain)
                 .pointingHandCursor()
-                .help("播放队列 (\(player.queue.count))")
+                .help("\(s.playQueue) (\(player.queue.count))")
                 .popover(isPresented: $bindableState.showQueueSheet) {
                     PlayQueuePopover()
                         .environment(appState)

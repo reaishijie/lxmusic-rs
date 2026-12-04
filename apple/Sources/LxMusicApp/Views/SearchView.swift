@@ -50,6 +50,8 @@ public struct SearchView: View {
                                     .foregroundStyle(.secondary)
                             }
                             .buttonStyle(.plain)
+                            .pointingHandCursor()
+                            .help(s.clearSearch)
                         }
                     }
                     .padding(.horizontal, 12)
@@ -120,7 +122,7 @@ public struct SearchView: View {
             // Results or Empty Discovery
             if state.isSearching && state.searchTracks.isEmpty {
                 Spacer()
-                ProgressView("正在全网搜索...")
+                ProgressView(s.searchingAllSources)
                 Spacer()
             } else if state.searchTracks.isEmpty {
                 ScrollView {
@@ -128,10 +130,10 @@ public struct SearchView: View {
                         if !state.searchHistory.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack {
-                                    Label("搜索历史", systemImage: "clock")
+                                    Label(s.searchHistory, systemImage: "clock")
                                         .font(.headline)
                                     Spacer()
-                                    Button("清空") {
+                                    Button(s.clear) {
                                         appState.clearSearchHistory()
                                     }
                                     .font(.caption)
@@ -147,7 +149,7 @@ public struct SearchView: View {
 
                         if !state.hotKeywords.isEmpty {
                             VStack(alignment: .leading, spacing: 10) {
-                                Label("大家都在搜", systemImage: "flame.fill")
+                                Label(s.hotSearch, systemImage: "flame.fill")
                                     .font(.headline)
                                     .foregroundStyle(appState.theme.accent)
                                 FlowTagsView(items: state.hotKeywords) { kw in
@@ -180,7 +182,7 @@ public struct SearchView: View {
                                 if state.isSearching {
                                     ProgressView().controlSize(.small)
                                 } else {
-                                    Text("加载更多")
+                                    Text(s.loadMore)
                                 }
                             }
                             .buttonStyle(.bordered)

@@ -51,9 +51,9 @@ public struct SongListSquareView: View {
                         }
                     }
 
-                    Picker("排序", selection: $state.songListSort) {
-                        Text("最热").tag("hot")
-                        Text("最新").tag("new")
+                    Picker(appState.strings.sortLabel, selection: $state.songListSort) {
+                        Text(appState.strings.sortHot).tag("hot")
+                        Text(appState.strings.sortNew).tag("new")
                     }
                     .pickerStyle(.segmented)
                     .frame(width: 96)
@@ -81,9 +81,9 @@ public struct SongListSquareView: View {
 
                     Spacer()
 
-                    Picker("排序", selection: $state.songListSort) {
-                        Text("最热").tag("hot")
-                        Text("最新").tag("new")
+                    Picker(appState.strings.sortLabel, selection: $state.songListSort) {
+                        Text(appState.strings.sortHot).tag("hot")
+                        Text(appState.strings.sortNew).tag("new")
                     }
                     .pickerStyle(.segmented)
                     .frame(width: 120)
@@ -125,7 +125,7 @@ public struct SongListSquareView: View {
 
             if appState.isLoadingSongLists {
                 Spacer()
-                ProgressView("正在加载歌单...")
+                ProgressView(appState.strings.loadingPlaylists)
                 Spacer()
             } else {
                 ScrollView {
@@ -234,7 +234,7 @@ private struct SongListDetailSheet: View {
                         .font(.title3.bold())
                         .lineLimit(2)
                     if !detail.info.author.isEmpty {
-                        Text("创建者：\(detail.info.author)")
+                        Text("\(appState.strings.playlistCreator)：\(detail.info.author)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -244,12 +244,12 @@ private struct SongListDetailSheet: View {
                                 Task { await appState.player.play(track: first, inQueue: detail.tracks) }
                             }
                         } label: {
-                            Label("播放全部 (\(detail.tracks.count))", systemImage: "play.fill")
+                            Label("\(appState.strings.playAll) (\(detail.tracks.count))", systemImage: "play.fill")
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(appState.theme.accent)
 
-                        Button("关闭") { dismiss() }
+                        Button(appState.strings.close) { dismiss() }
                             .buttonStyle(.bordered)
                     }
                 }

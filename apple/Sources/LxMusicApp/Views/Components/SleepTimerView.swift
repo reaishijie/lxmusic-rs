@@ -38,6 +38,7 @@ public struct SleepTimerView: View {
                 }
                 .buttonStyle(.plain)
                 .pointingHandCursor()
+                .help(s.close)
             }
 
             // Active status banner

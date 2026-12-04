@@ -69,7 +69,7 @@ public struct LeaderboardView: View {
                 // Board List
                 VStack(spacing: 0) {
                     HStack {
-                        Text("榜单分类")
+                        Text(appState.strings.leaderboardCategories)
                             .font(.headline)
                         Spacer()
                         Text("\(appState.leaderboardBoards.count)")
@@ -126,7 +126,7 @@ public struct LeaderboardView: View {
                         Text(board.name)
                             .font(.headline)
                             .lineLimit(1)
-                        Text("共 \(appState.leaderboardTracks.count) 首歌曲")
+                        Text(appState.strings.trackCountText(appState.leaderboardTracks.count))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -155,7 +155,7 @@ public struct LeaderboardView: View {
 
             if appState.isLoadingLeaderboard {
                 Spacer()
-                ProgressView("正在加载榜单...")
+                ProgressView(appState.strings.loadingLeaderboard)
                 Spacer()
             } else {
                 List {

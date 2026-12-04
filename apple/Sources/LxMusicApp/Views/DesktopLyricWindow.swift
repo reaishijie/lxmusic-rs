@@ -190,6 +190,7 @@ public struct DesktopLyricWindowView: View {
 
     public var body: some View {
         let player = appState.player
+        let s = appState.strings
 
         VStack(spacing: 4) {
             if (isHovering || showStylePopover) && !isLocked {
@@ -197,12 +198,17 @@ public struct DesktopLyricWindowView: View {
                     Button { Task { await player.playPrevious() } } label: {
                         Image(systemName: "backward.fill")
                     }
+                    .help(s.previousTrack)
+
                     Button { player.togglePlayPause() } label: {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                     }
+                    .help(player.isPlaying ? s.pause : s.play)
+
                     Button { Task { await player.playNext() } } label: {
                         Image(systemName: "forward.fill")
                     }
+                    .help(s.nextTrack)
 
                     Divider().frame(height: 12)
 
@@ -210,18 +216,20 @@ public struct DesktopLyricWindowView: View {
                         appState.settings.desktop_lyric_font_size = max(14, appState.settings.desktop_lyric_font_size - 2)
                         appState.saveSettings()
                     } label: { Text("A-") }
+                    .help(s.decreaseFontSize)
 
                     Button {
                         appState.settings.desktop_lyric_font_size = min(56, appState.settings.desktop_lyric_font_size + 2)
                         appState.saveSettings()
                     } label: { Text("A+") }
+                    .help(s.increaseFontSize)
 
                     Button {
                         DesktopLyricPanelController.shared.snapToTop()
                     } label: {
                         Image(systemName: "arrow.up.to.line")
                     }
-                    .help("贴顶固定到屏幕最上方")
+                    .help(s.snapToTop)
 
                     Button {
                         let next = !isPinnedTop
@@ -232,7 +240,7 @@ public struct DesktopLyricWindowView: View {
                         Image(systemName: isPinnedTop ? "pin.fill" : "pin.slash")
                             .foregroundStyle(isPinnedTop ? appState.theme.accent : .white)
                     }
-                    .help(isPinnedTop ? "已置顶（点击取消置顶）" : "置顶到最前方")
+                    .help(isPinnedTop ? s.unpinTop : s.pinTop)
 
                     Button {
                         appState.settings.desktop_lyric_locked = true
@@ -241,7 +249,7 @@ public struct DesktopLyricWindowView: View {
                     } label: {
                         Image(systemName: "lock.open")
                     }
-                    .help("锁定歌词（鼠标穿透，可在菜单栏或设置中解锁）")
+                    .help(s.lockDesktopLyric)
 
                     Button {
                         showStylePopover.toggle()
@@ -254,7 +262,7 @@ public struct DesktopLyricWindowView: View {
                             .environment(appState)
                             .frame(width: 290)
                     }
-                    .help("样式与时间偏移设置")
+                    .help(s.lyricStyleSettings)
 
                     Divider().frame(height: 12)
 
@@ -263,7 +271,7 @@ public struct DesktopLyricWindowView: View {
                     } label: {
                         Image(systemName: "xmark")
                     }
-                    .help("关闭桌面歌词")
+                    .help(s.closeDesktopLyric)
                 }
                 .font(.caption)
                 .buttonStyle(.plain)
@@ -443,6 +451,7 @@ private struct DesktopLyricStylePopover: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .pointingHandCursor()
+                    .help(s.lyricDelay)
 
                     Button(s.reset) {
                         appState.player.resetLyricOffset()
@@ -451,6 +460,7 @@ private struct DesktopLyricStylePopover: View {
                     .controlSize(.small)
                     .disabled(appState.player.lyricOffsetMs == 0)
                     .pointingHandCursor()
+                    .help(s.lyricOffsetReset)
 
                     Button("+0.5s") {
                         appState.player.adjustLyricOffset(by: 500)
@@ -458,6 +468,7 @@ private struct DesktopLyricStylePopover: View {
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .pointingHandCursor()
+                    .help(s.lyricAdvance)
                 }
             }
         }

@@ -25,14 +25,25 @@ public enum BackupProviderTab: String, CaseIterable, Identifiable {
         }
     }
 
-    public var subtitle: String {
+    public func displayName(_ s: AppStrings) -> String {
         switch self {
-        case .local: return "导出或导入本地 JSON 备份文件，适合离线归档与手动迁移"
-        case .icloud: return "自动读写 iCloud 云盘/LXMusicMe/ 目录，Mac 与 iPhone 无缝同步"
-        case .webdav: return "支持坚果云、Nextcloud、Alist、群晖等标准 WebDAV 服务"
-        case .s3: return "兼容 AWS S3、Cloudflare R2、MinIO、阿里云 OSS、腾讯云 COS"
-        case .googleDrive: return "通过 Google Drive REST API v3 在个人云盘读写备份文件"
-        case .oneDrive: return "通过 Microsoft Graph API 在 OneDrive /LXMusicMe/ 目录读写备份"
+        case .local: return s.backupLocalTab
+        case .icloud: return "iCloud"
+        case .webdav: return "WebDAV"
+        case .s3: return s.backupS3Tab
+        case .googleDrive: return "Google Drive"
+        case .oneDrive: return "OneDrive"
+        }
+    }
+
+    public func localizedSubtitle(_ s: AppStrings) -> String {
+        switch self {
+        case .local: return s.backupLocalSubtitle
+        case .icloud: return s.backupICloudSubtitle
+        case .webdav: return s.backupWebDAVSubtitle
+        case .s3: return s.backupS3Subtitle
+        case .googleDrive: return s.backupGDriveSubtitle
+        case .oneDrive: return s.backupOneDriveSubtitle
         }
     }
 }
@@ -64,6 +75,7 @@ public struct CloudBackupSectionView: View {
     @State private var onedriveFileName = ""
 
     public var body: some View {
+        let s = appState.strings
         Section {
             VStack(alignment: .leading, spacing: 14) {
                 // Header summary
@@ -73,7 +85,7 @@ public struct CloudBackupSectionView: View {
                         .scaledToFit()
                         .frame(width: 14, height: 14)
                         .foregroundStyle(appState.theme.accent)
-                    Text("全量备份包含：全部歌单与收藏、自定义音源脚本、所有偏好设置、黑名单及搜索/播放历史")
+                    Text(s.backupSummaryDesc)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -96,7 +108,7 @@ public struct CloudBackupSectionView: View {
                                     .scaledToFit()
                                     .frame(width: 13, height: 13)
                                     .frame(width: 16, height: 16)
-                                Text(tab.rawValue)
+                                Text(tab.displayName(s))
                                     .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
                                     .lineLimit(1)
                             }
@@ -119,9 +131,9 @@ public struct CloudBackupSectionView: View {
                 // Active Provider Form Card
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(provider.rawValue)
+                        Text(provider.displayName(s))
                             .font(.subheadline.weight(.semibold))
-                        Text(provider.subtitle)
+                        Text(provider.localizedSubtitle(s))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -135,9 +147,9 @@ public struct CloudBackupSectionView: View {
                     // Action Footer
                     HStack(spacing: 10) {
                         if provider != .local {
-                            Button("保存配置") {
+                            Button(s.backupSaveConfig) {
                                 persistConfig()
-                                appState.showToast("已保存 \(provider.rawValue) 备份配置")
+                                appState.showToast("\(s.save) \(provider.displayName(s))")
                             }
                             .buttonStyle(.plain)
                             .font(.caption)
@@ -149,7 +161,7 @@ public struct CloudBackupSectionView: View {
                         if appState.isBackupBusy {
                             HStack(spacing: 6) {
                                 ProgressView().controlSize(.small)
-                                Text("正在同步备份数据...")
+                                Text(s.backupSyncing)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
@@ -158,7 +170,7 @@ public struct CloudBackupSectionView: View {
                                 persistConfig()
                                 triggerRestore()
                             } label: {
-                                Label("从备份恢复", systemImage: "arrow.down.doc")
+                                Label(s.backupRestoreBtn, systemImage: "arrow.down.doc")
                             }
                             .buttonStyle(.bordered)
 
@@ -166,7 +178,7 @@ public struct CloudBackupSectionView: View {
                                 persistConfig()
                                 triggerBackup()
                             } label: {
-                                Label("立即备份", systemImage: "arrow.up.doc")
+                                Label(s.backupNowBtn, systemImage: "arrow.up.doc")
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(appState.theme.accent)
@@ -183,7 +195,7 @@ public struct CloudBackupSectionView: View {
             }
             .padding(.vertical, 6)
         } header: {
-            Text("全量配置备份与恢复")
+            Text(s.backupSectionTitle)
         }
         .onAppear { loadSavedConfig() }
         .fileImporter(
@@ -206,6 +218,7 @@ public struct CloudBackupSectionView: View {
 
     @ViewBuilder
     private var providerFields: some View {
+        let s = appState.strings
         switch provider {
         case .local:
             HStack(spacing: 8) {
@@ -214,7 +227,7 @@ public struct CloudBackupSectionView: View {
                     .scaledToFit()
                     .frame(width: 14, height: 14)
                     .foregroundStyle(appState.theme.accent)
-                Text("点击右下角「立即备份」选择保存位置，或点击「从备份恢复」选择已有的 .json 备份文件。")
+                Text(s.backupLocalHint)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -229,26 +242,26 @@ public struct CloudBackupSectionView: View {
                         .frame(width: 14, height: 14)
                         .foregroundStyle(appState.isICloudAvailable ? appState.theme.accent : .orange)
                     Text(appState.isICloudAvailable
-                         ? "iCloud Drive 已连接（目录：iCloud 云盘/LXMusicMe/）"
-                         : "未检测到 iCloud Drive 目录，请在系统设置中开启 iCloud 云盘")
+                         ? s.backupICloudConnected
+                         : s.backupICloudMissing)
                         .font(.caption)
                         .foregroundStyle(appState.isICloudAvailable ? Color.secondary : Color.orange)
                 }
-                BackupFieldRow(label: "备份文件名") {
+                BackupFieldRow(label: s.backupFileNameLabel) {
                     PlaceholderTextField(placeholder: "lx-music-me-backup.json", text: $icloudFileName)
                 }
             }
 
         case .webdav:
             VStack(alignment: .leading, spacing: 10) {
-                BackupFieldRow(label: "服务地址") {
+                BackupFieldRow(label: s.backupServerUrlLabel) {
                     PlaceholderTextField(placeholder: "https://dav.jianguoyun.com/dav/LXMusicMe/backup.json", text: $webdavUrl)
                 }
-                BackupFieldRow(label: "账号 / 邮箱") {
-                    PlaceholderTextField(placeholder: "请输入 WebDAV 用户名", text: $webdavUser)
+                BackupFieldRow(label: s.backupUsernameLabel) {
+                    PlaceholderTextField(placeholder: s.backupUsernamePlaceholder, text: $webdavUser)
                 }
-                BackupFieldRow(label: "应用密码") {
-                    RevealableSecretField(placeholder: "请输入 WebDAV 密码或应用专用密码", text: $webdavPass)
+                BackupFieldRow(label: s.backupPasswordLabel) {
+                    RevealableSecretField(placeholder: s.backupPasswordPlaceholder, text: $webdavPass)
                 }
             }
 
@@ -258,12 +271,12 @@ public struct CloudBackupSectionView: View {
                     PlaceholderTextField(placeholder: "https://<account>.r2.cloudflarestorage.com", text: $s3Endpoint)
                 }
                 BackupFieldRow(label: "Region") {
-                    PlaceholderTextField(placeholder: "auto 或 us-east-1", text: $s3Region)
+                    PlaceholderTextField(placeholder: s.backupRegionPlaceholder, text: $s3Region)
                 }
                 BackupFieldRow(label: "Bucket") {
-                    PlaceholderTextField(placeholder: "存储桶名称", text: $s3Bucket)
+                    PlaceholderTextField(placeholder: s.backupBucketPlaceholder, text: $s3Bucket)
                 }
-                BackupFieldRow(label: "对象路径") {
+                BackupFieldRow(label: s.backupObjectKeyLabel) {
                     PlaceholderTextField(placeholder: "lx-music-me/backup.json", text: $s3Key)
                 }
                 BackupFieldRow(label: "Access Key") {
@@ -272,8 +285,8 @@ public struct CloudBackupSectionView: View {
                 BackupFieldRow(label: "Secret Key") {
                     RevealableSecretField(placeholder: "Secret Access Key", text: $s3SecretKey)
                 }
-                BackupFieldRow(label: "路径风格") {
-                    Toggle("启用 Path-Style（Cloudflare R2 / MinIO 推荐开启）", isOn: $s3PathStyle)
+                BackupFieldRow(label: s.backupPathStyleLabel) {
+                    Toggle(s.backupPathStyleToggle, isOn: $s3PathStyle)
                         .font(.caption)
                 }
             }
@@ -283,7 +296,7 @@ public struct CloudBackupSectionView: View {
                 BackupFieldRow(label: "Access Token") {
                     RevealableSecretField(placeholder: "Google OAuth2 Bearer Token", text: $gdriveToken)
                 }
-                BackupFieldRow(label: "备份文件名") {
+                BackupFieldRow(label: s.backupFileNameLabel) {
                     PlaceholderTextField(placeholder: "lx-music-me-backup.json", text: $gdriveFileName)
                 }
             }
@@ -293,7 +306,7 @@ public struct CloudBackupSectionView: View {
                 BackupFieldRow(label: "Access Token") {
                     RevealableSecretField(placeholder: "Microsoft Graph OAuth2 Bearer Token", text: $onedriveToken)
                 }
-                BackupFieldRow(label: "备份文件名") {
+                BackupFieldRow(label: s.backupFileNameLabel) {
                     PlaceholderTextField(placeholder: "lx-music-me-backup.json", text: $onedriveFileName)
                 }
             }
@@ -517,6 +530,7 @@ private struct PlaceholderTextField: View {
 }
 
 private struct RevealableSecretField: View {
+    @Environment(AppState.self) private var appState
     let placeholder: String
     @Binding var text: String
     @State private var isRevealed = false
@@ -544,7 +558,8 @@ private struct RevealableSecretField: View {
                     .frame(width: 24, height: 24)
             }
             .buttonStyle(.plain)
-            .help(isRevealed ? "隐藏" : "显示")
+            .pointingHandCursor()
+            .help(isRevealed ? appState.strings.hideSecret : appState.strings.showSecret)
         }
     }
 }
