@@ -1,10 +1,16 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 public struct NowPlayingView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     @State private var showLyricsOnMobile = false
     @State private var showSleepTimer = false
+    #if os(macOS)
+    @State private var keyMonitor: Any?
+    #endif
 
     public var body: some View {
         @Bindable var state = appState
@@ -45,6 +51,32 @@ public struct NowPlayingView: View {
             .allowsHitTesting(false)
             .ignoresSafeArea()
         }
+        .task {
+            await player.preloadLyricIfNeeded()
+        }
+        #if os(macOS)
+        .onAppear {
+            if keyMonitor == nil {
+                keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                    let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+                    if flags == .command && event.charactersIgnoringModifiers?.lowercased() == "w" {
+                        DispatchQueue.main.async {
+                            appState.showNowPlaying = false
+                            dismiss()
+                        }
+                        return nil
+                    }
+                    return event
+                }
+            }
+        }
+        .onDisappear {
+            if let monitor = keyMonitor {
+                NSEvent.removeMonitor(monitor)
+                keyMonitor = nil
+            }
+        }
+        #endif
         .sheet(isPresented: $showSleepTimer) {
             SleepTimerView()
                 .environment(appState)
@@ -71,7 +103,7 @@ public struct NowPlayingView: View {
             .buttonStyle(.plain)
             .pointingHandCursor()
             .keyboardShortcut(.escape, modifiers: [])
-            .help("\(appState.strings.closeNowPlaying) (Esc)")
+            .help("\(appState.strings.closeNowPlaying) (Esc / ⌘W)")
 
             Spacer(minLength: 4)
 
@@ -361,13 +393,25 @@ public struct NowPlayingView: View {
         .foregroundStyle(.white)
     }
 
+    private func scrollToActiveLyric(proxy: ScrollViewProxy, index: Int, lineCount: Int, animated: Bool) {
+        guard index >= 0 && index < lineCount else { return }
+        if animated {
+            withAnimation(.easeInOut(duration: 0.35)) {
+                proxy.scrollTo(index, anchor: .center)
+            }
+        } else {
+            proxy.scrollTo(index, anchor: .center)
+        }
+    }
+
     private func lyricsScrollView(state: AppState, player: AudioPlayer, centered: Bool) -> some View {
-        ScrollViewReader { proxy in
+        let lines = player.lyricBundle?.lines ?? []
+        return ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
-                if let lines = player.lyricBundle?.lines, !lines.isEmpty {
-                    LazyVStack(alignment: centered ? .center : .leading, spacing: 16) {
+                if !lines.isEmpty {
+                    VStack(alignment: centered ? .center : .leading, spacing: 16) {
                         Spacer().frame(height: centered ? 48 : 80)
-                        ForEach(Array(lines.enumerated()), id: \.element.id) { idx, line in
+                        ForEach(Array(lines.enumerated()), id: \.offset) { idx, line in
                             let isActive = idx == player.currentLyricIndex
                             VStack(alignment: centered ? .center : .leading, spacing: 4) {
                                 Text(line.text)
@@ -411,10 +455,27 @@ public struct NowPlayingView: View {
                     .frame(maxWidth: .infinity)
                 }
             }
+            .onAppear {
+                let target = player.currentLyricIndex
+                let count = lines.count
+                scrollToActiveLyric(proxy: proxy, index: target, lineCount: count, animated: false)
+                DispatchQueue.main.async {
+                    let latest = player.currentLyricIndex
+                    let latestCount = player.lyricBundle?.lines.count ?? 0
+                    scrollToActiveLyric(proxy: proxy, index: latest, lineCount: latestCount, animated: false)
+                }
+            }
             .onChange(of: player.currentLyricIndex) { _, newIdx in
-                guard newIdx >= 0 else { return }
-                withAnimation(.easeInOut(duration: 0.35)) {
-                    proxy.scrollTo(newIdx, anchor: .center)
+                scrollToActiveLyric(proxy: proxy, index: newIdx, lineCount: player.lyricBundle?.lines.count ?? 0, animated: true)
+            }
+            .onChange(of: lines.count) { _, newCount in
+                DispatchQueue.main.async {
+                    scrollToActiveLyric(proxy: proxy, index: player.currentLyricIndex, lineCount: newCount, animated: false)
+                }
+            }
+            .onChange(of: player.currentTrack?.id) { _, _ in
+                DispatchQueue.main.async {
+                    scrollToActiveLyric(proxy: proxy, index: player.currentLyricIndex, lineCount: player.lyricBundle?.lines.count ?? 0, animated: false)
                 }
             }
         }

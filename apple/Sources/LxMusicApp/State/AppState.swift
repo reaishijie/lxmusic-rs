@@ -190,6 +190,7 @@ public final class AppState {
         reloadDislikes()
         reloadPlayHistory()
         reloadSearchHistory()
+        Task { await player.preloadLyricIfNeeded() }
         await loadHotSearch()
         loadLeaderboardBoards(for: leaderboardSource)
         if let first = leaderboardBoards.first {

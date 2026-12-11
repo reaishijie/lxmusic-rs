@@ -88,6 +88,8 @@ public final class AudioPlayer {
     private var endObserver: NSObjectProtocol?
     private var statusObservation: NSKeyValueObservation?
     private var pendingResumeTime: Double?
+    private var isSeeking: Bool = false
+    private var seekToken: UInt64 = 0
     private var lastSavedTimeMark: Double = -10
     private var isRestoring = false
 
@@ -113,7 +115,7 @@ public final class AudioPlayer {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor [weak self] in
+            MainActor.assumeIsolated {
                 self?.saveSessionState()
             }
         }
@@ -123,7 +125,7 @@ public final class AudioPlayer {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor [weak self] in
+            MainActor.assumeIsolated {
                 self?.saveSessionState()
             }
         }
@@ -212,6 +214,7 @@ public final class AudioPlayer {
             if let fetched = await onRequestLyric?(track) {
                 if self.playRequestToken == reqToken && self.currentTrack?.id == track.id {
                     self.lyricBundle = fetched
+                    self.updateLyricCursor(ms: UInt64(max(0, self.currentTime * 1000)))
                 }
             }
         }
@@ -244,21 +247,93 @@ public final class AudioPlayer {
         }
     }
 
+    /// Preload lyrics for a restored track before playback starts (e.g. on launch or when opening NowPlayingView).
+    public func preloadLyricIfNeeded() async {
+        guard lyricBundle == nil, let track = currentTrack else { return }
+        let trackId = track.id
+        if let fetched = await onRequestLyric?(track) {
+            if self.currentTrack?.id == trackId && self.lyricBundle == nil {
+                self.lyricBundle = fetched
+                self.updateLyricCursor(ms: UInt64(max(0, self.currentTime * 1000)))
+            }
+        }
+    }
+
     private func startPlayback(url: URL, track: MusicTrack) {
         cleanupObservers()
-        let item = AVPlayerItem(url: url)
+        let asset = AVURLAsset(
+            url: url,
+            options: [AVURLAssetPreferPreciseDurationAndTimingKey: true]
+        )
+        let item = AVPlayerItem(asset: asset)
         let avPlayer = AVPlayer(playerItem: item)
         avPlayer.volume = volume
         self.player = avPlayer
 
-        statusObservation = item.observe(\.status, options: [.new]) { [weak self] observedItem, _ in
-            if observedItem.status == .failed {
+        let resumeAt = pendingResumeTime
+        pendingResumeTime = nil
+        let needsDeferredResumeSeek = (resumeAt ?? 0) > 0.5
+        if needsDeferredResumeSeek {
+            isSeeking = true
+            isLoading = true
+        } else {
+            isSeeking = false
+        }
+
+        var handledReady = false
+        statusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] observedItem, _ in
+            switch observedItem.status {
+            case .readyToPlay:
+                guard !handledReady else { return }
+                handledReady = true
+                Task { @MainActor [weak self] in
+                    guard let self, self.player === avPlayer else { return }
+                    let itemDur = observedItem.duration.seconds
+                    if itemDur.isFinite && itemDur > 0 {
+                        self.duration = itemDur
+                    }
+                    if needsDeferredResumeSeek, let target = resumeAt {
+                        let clampedTarget: Double
+                        if itemDur.isFinite && itemDur > 1.0 {
+                            clampedTarget = min(target, itemDur - 0.5)
+                        } else {
+                            clampedTarget = target
+                        }
+                        self.seekToken &+= 1
+                        let token = self.seekToken
+                        let cm = CMTime(seconds: max(0, clampedTarget), preferredTimescale: 600)
+                        avPlayer.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+                            Task { @MainActor [weak self] in
+                                guard let self, self.player === avPlayer, self.seekToken == token else { return }
+                                self.isSeeking = false
+                                let actual = avPlayer.currentTime().seconds
+                                if actual.isFinite && actual >= 0 {
+                                    self.currentTime = actual
+                                    self.updateLyricCursor(ms: UInt64(actual * 1000))
+                                }
+                                avPlayer.play()
+                                if self.playbackRate != 1.0 {
+                                    avPlayer.rate = self.playbackRate
+                                }
+                                self.isLoading = false
+                                self.isPlaying = true
+                                self.updateNowPlayingInfo()
+                                self.saveSessionState()
+                            }
+                        }
+                    }
+                }
+            case .failed:
                 let errMsg = observedItem.error?.localizedDescription ?? "音频流解码失败"
                 Task { @MainActor [weak self] in
-                    self?.isLoading = false
-                    self?.isPlaying = false
-                    self?.errorBanner = "播放失败: \(errMsg)"
+                    guard let self, self.player === avPlayer else { return }
+                    self.isSeeking = false
+                    self.isLoading = false
+                    self.isPlaying = false
+                    self.errorBanner = "播放失败: \(errMsg)"
                 }
+            default:
+                break
             }
         }
 
@@ -266,8 +341,8 @@ public final class AudioPlayer {
         timeObserver = avPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             let secs = time.seconds
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                if secs.isFinite && secs >= 0 {
+                guard let self, self.player === avPlayer else { return }
+                if !self.isSeeking && secs.isFinite && secs >= 0 {
                     self.currentTime = secs
                     self.updateLyricCursor(ms: UInt64(secs * 1000))
                     if abs(secs - self.lastSavedTimeMark) >= 5.0 {
@@ -290,25 +365,22 @@ public final class AudioPlayer {
             object: item,
             queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in
-                await self?.handleTrackEnded()
+            Task { @MainActor [weak self] in
+                guard let self, self.player === avPlayer else { return }
+                await self.handleTrackEnded()
             }
         }
 
-        if let resumeAt = pendingResumeTime, resumeAt > 0.5 {
-            let cm = CMTime(seconds: resumeAt, preferredTimescale: 600)
-            avPlayer.seek(to: cm)
-            currentTime = resumeAt
-            pendingResumeTime = nil
+        if !needsDeferredResumeSeek {
+            avPlayer.play()
+            if playbackRate != 1.0 {
+                avPlayer.rate = playbackRate
+            }
+            isLoading = false
+            isPlaying = true
+            updateNowPlayingInfo()
+            saveSessionState()
         }
-        avPlayer.play()
-        if playbackRate != 1.0 {
-            avPlayer.rate = playbackRate
-        }
-        isLoading = false
-        isPlaying = true
-        updateNowPlayingInfo()
-        saveSessionState()
     }
 
     public func togglePlayPause() {
@@ -340,12 +412,27 @@ public final class AudioPlayer {
 
     public func seek(to seconds: Double) {
         let clamped = max(0, min(seconds, duration))
-        let cm = CMTime(seconds: clamped, preferredTimescale: 600)
-        player?.seek(to: cm)
         currentTime = clamped
         updateLyricCursor(ms: UInt64(clamped * 1000))
         updateNowPlayingInfo()
         saveSessionState()
+
+        guard let activePlayer = player else { return }
+        isSeeking = true
+        seekToken &+= 1
+        let token = seekToken
+        let cm = CMTime(seconds: clamped, preferredTimescale: 600)
+        activePlayer.seek(to: cm, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.player === activePlayer, self.seekToken == token else { return }
+                self.isSeeking = false
+                let actual = activePlayer.currentTime().seconds
+                if actual.isFinite && actual >= 0 {
+                    self.currentTime = actual
+                    self.updateLyricCursor(ms: UInt64(actual * 1000))
+                }
+            }
+        }
     }
 
     public func saveSessionState() {
@@ -534,6 +621,9 @@ public final class AudioPlayer {
             if idx >= 0 && idx < lines.count {
                 currentLyricText = lines[idx].text
                 currentTranslationText = lines[idx].translation ?? ""
+            } else if let track = currentTrack {
+                currentLyricText = "\(track.name) - \(track.singer)"
+                currentTranslationText = ""
             }
         }
     }
@@ -552,6 +642,8 @@ public final class AudioPlayer {
     }
 
     private func cleanupObservers() {
+        isSeeking = false
+        seekToken &+= 1
         statusObservation?.invalidate()
         statusObservation = nil
         if let obs = timeObserver, let p = player {

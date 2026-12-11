@@ -110,7 +110,7 @@ public struct ContentView: View {
             NowPlayingView()
                 .environment(appState)
                 #if os(macOS)
-                .frame(minWidth: 820, minHeight: 560)
+                .frame(width: 820, height: 560)
                 #endif
         }
         .sheet(isPresented: $state.showSleepTimerSheet) {
